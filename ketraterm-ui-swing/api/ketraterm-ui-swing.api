@@ -926,9 +926,13 @@ public final class io/github/ketraterm/ui/swing/settings/TerminalHyperlinkHandle
 public final class io/github/ketraterm/ui/swing/settings/TerminalTheme : java/lang/Enum {
 	public static final field CAMPBELL Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
 	public static final field Companion Lio/github/ketraterm/ui/swing/settings/TerminalTheme$Companion;
+	public static final field EMBER Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
 	public static final field EVERFOREST Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
+	public static final field GRAPHITE Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
+	public static final field MIDNIGHT_INK Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
 	public static final field NORD Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
 	public static final field ONE_DARK Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
+	public static final field PARCHMENT Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
 	public static final field TOKYO_NIGHT Lio/github/ketraterm/ui/swing/settings/TerminalTheme;
 	public final fun createPalette ()Lio/github/ketraterm/render/api/TerminalColorPalette;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

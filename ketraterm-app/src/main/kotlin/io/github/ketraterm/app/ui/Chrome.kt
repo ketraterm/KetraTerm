@@ -15,9 +15,11 @@
  */
 package io.github.ketraterm.app.ui
 
+import io.github.ketraterm.render.api.TerminalColorPalette
 import io.github.ketraterm.ui.swing.host.SwingTerminalSearchColors
 import java.awt.Color
 import javax.swing.UIManager
+import javax.swing.plaf.ColorUIResource
 import kotlin.math.pow
 
 private data class ChromeColors(
@@ -163,13 +165,12 @@ internal object Chrome {
     /**
      * Derives standalone chrome colors from [palette] and updates Swing defaults.
      */
-    fun applyPalette(palette: io.github.ketraterm.render.api.TerminalColorPalette) {
+    fun applyPalette(palette: TerminalColorPalette) {
         val bg = Color(palette.defaultBackground, true)
         val fg = Color(palette.defaultForeground, true)
-        val isDark = isDarkColor(bg)
-        val surfaceTarget = if (isDark) fg else Color.WHITE
+        val isDark = palette.isDark
 
-        val surface = blendColors(bg, surfaceTarget, if (isDark) 0.09f else 0.10f)
+        val surface = blendColors(bg, fg, if (isDark) 0.09f else 0.10f)
         val tabHoverBackground = blendColors(surface, fg, if (isDark) 0.11f else 0.08f)
         val border = blendColors(surface, fg, if (isDark) 0.22f else 0.26f)
         val textPrimary = ensureContrast(fg, bg, MINIMUM_TEXT_CONTRAST)
@@ -201,24 +202,34 @@ internal object Chrome {
     /**
      * Applies the current chrome tokens to FlatLaf/Swing defaults.
      */
-    fun applySwingDefaults() {
+    private fun applySwingDefaults() {
+        fun color(
+            key: String,
+            value: Color,
+        ) {
+            UIManager.put(key, ColorUIResource(value))
+        }
+
         val current = colors
-        UIManager.put("TitlePane.background", current.topBarBackground)
-        UIManager.put("TitlePane.foreground", current.textPrimary)
-        UIManager.put("TitlePane.inactiveBackground", current.topBarBackground)
-        UIManager.put("TitlePane.inactiveForeground", current.textSecondary)
-        UIManager.put("TitlePane.borderColor", Color(0, 0, 0, 0))
-        UIManager.put("MenuBar.borderColor", Color(0, 0, 0, 0))
+        color("TitlePane.background", current.topBarBackground)
+        color("TitlePane.foreground", current.textPrimary)
+        color("TitlePane.inactiveBackground", current.topBarBackground)
+        color("TitlePane.inactiveForeground", current.textSecondary)
+        color("TitlePane.borderColor", Color(0, 0, 0, 0))
+        color("MenuBar.borderColor", Color(0, 0, 0, 0))
         UIManager.put("MenuBar.margin", java.awt.Insets(0, 0, 0, 0))
-        UIManager.put("Panel.background", current.surface)
-        UIManager.put("Separator.foreground", current.border)
-        UIManager.put("Button.background", current.controlBackground)
-        UIManager.put("Button.hoverBackground", current.controlHover)
-        UIManager.put("Button.pressedBackground", current.controlPressed)
-        UIManager.put("Button.foreground", current.textPrimary)
-        UIManager.put("PopupMenu.background", current.popupBackground)
-        UIManager.put("MenuItem.selectionBackground", current.controlHover)
-        UIManager.put("MenuItem.selectionForeground", current.textPrimary)
+        color("Panel.background", current.surface)
+        color("Viewport.background", current.surface)
+        color("Label.foreground", current.textPrimary)
+        color("KetraTerm.secondaryForeground", current.textSecondary)
+        color("Separator.foreground", current.border)
+        color("Button.background", current.controlBackground)
+        color("Button.hoverBackground", current.controlHover)
+        color("Button.pressedBackground", current.controlPressed)
+        color("Button.foreground", current.textPrimary)
+        color("PopupMenu.background", current.popupBackground)
+        color("MenuItem.selectionBackground", current.controlHover)
+        color("MenuItem.selectionForeground", current.textPrimary)
     }
 
     /**

@@ -1044,6 +1044,18 @@ public enum class TerminalTheme {
     NORD,
     TOKYO_NIGHT,
     EVERFOREST,
+
+    /** Cool navy with periwinkle, mint, and ice-blue accents. */
+    MIDNIGHT_INK,
+
+    /** Warm espresso with amber and coral accents. */
+    EMBER,
+
+    /** Near-black charcoal with crisp, saturated ANSI accents. */
+    GRAPHITE,
+
+    /** Warm ivory with deep ink and jewel-toned accents. */
+    PARCHMENT,
     ;
 
     /** Stable identifier used by host configuration files. */
@@ -1066,26 +1078,26 @@ public enum class TerminalTheme {
                     defaultForeground = 0xFFF2F2F2.toInt(),
                     defaultBackground = 0xFF0C0C0C.toInt(),
                     selectionForeground = 0xFFFFFFFF.toInt(),
-                    selectionBackground = 0xFF3B78FF.toInt(),
+                    selectionBackground = 0xFF2D65E5.toInt(),
                     cursorForeground = 0xFF0C0C0C.toInt(),
                     cursorBackground = 0xFFF2F2F2.toInt(),
                     indexedColors =
                         createIndexedColors(
                             intArrayOf(
                                 0xFF0C0C0C.toInt(), // 0: Black
-                                0xFFC50F1F.toInt(), // 1: Red
+                                0xFFD94652.toInt(), // 1: Red
                                 0xFF13A10E.toInt(), // 2: Green
                                 0xFFC19C00.toInt(), // 3: Yellow
-                                0xFF0037DA.toInt(), // 4: Blue
-                                0xFF881798.toInt(), // 5: Magenta
+                                0xFF4B70F4.toInt(), // 4: Blue
+                                0xFFB451C6.toInt(), // 5: Magenta
                                 0xFF3A96DD.toInt(), // 6: Cyan
                                 0xFFCCCCCC.toInt(), // 7: White
-                                0xFF767676.toInt(), // 8: Bright Black
-                                0xFFE74856.toInt(), // 9: Bright Red
+                                0xFF7B7B7B.toInt(), // 8: Bright Black
+                                0xFFF26875.toInt(), // 9: Bright Red
                                 0xFF16C60C.toInt(), // 10: Bright Green
                                 0xFFF9F1A5.toInt(), // 11: Bright Yellow
-                                0xFF3B78FF.toInt(), // 12: Bright Blue
-                                0xFFB4009E.toInt(), // 13: Bright Magenta
+                                0xFF6294FF.toInt(), // 12: Bright Blue
+                                0xFFD960CD.toInt(), // 13: Bright Magenta
                                 0xFF61D6D6.toInt(), // 14: Bright Cyan
                                 0xFFF2F2F2.toInt(), // 15: Bright White
                             ),
@@ -1112,7 +1124,7 @@ public enum class TerminalTheme {
                                 0xFFC678DD.toInt(), // 5: Magenta
                                 0xFF56B6C2.toInt(), // 6: Cyan
                                 0xFFABB2BF.toInt(), // 7: White
-                                0xFF5C6370.toInt(), // 8: Bright Black
+                                0xFF828C9D.toInt(), // 8: Bright Black
                                 0xFFF48C96.toInt(), // 9: Bright Red
                                 0xFFABE188.toInt(), // 10: Bright Green
                                 0xFFF3D89D.toInt(), // 11: Bright Yellow
@@ -1137,19 +1149,19 @@ public enum class TerminalTheme {
                         createIndexedColors(
                             intArrayOf(
                                 0xFF3B4252.toInt(), // 0: Black
-                                0xFFBF616A.toInt(), // 1: Red
+                                0xFFD9858C.toInt(), // 1: Red
                                 0xFFA3BE8C.toInt(), // 2: Green
                                 0xFFEBCB8B.toInt(), // 3: Yellow
                                 0xFF81A1C1.toInt(), // 4: Blue
-                                0xFFB48EAD.toInt(), // 5: Magenta
+                                0xFFBA94B3.toInt(), // 5: Magenta
                                 0xFF88C0D0.toInt(), // 6: Cyan
                                 0xFFE5E9F0.toInt(), // 7: White
-                                0xFF4C566A.toInt(), // 8: Bright Black
-                                0xFFD08770.toInt(), // 9: Bright Red
+                                0xFF939FB3.toInt(), // 8: Bright Black
+                                0xFFE9A18B.toInt(), // 9: Bright Red
                                 0xFFA3BE8C.toInt(), // 10: Bright Green
                                 0xFFEBCB8B.toInt(), // 11: Bright Yellow
                                 0xFF88C0D0.toInt(), // 12: Bright Blue
-                                0xFFB48EAD.toInt(), // 13: Bright Magenta
+                                0xFFC8A1C1.toInt(), // 13: Bright Magenta
                                 0xFF8FBCBB.toInt(), // 14: Bright Cyan
                                 0xFFECEFF4.toInt(), // 15: Bright White
                             ),
@@ -1176,7 +1188,7 @@ public enum class TerminalTheme {
                                 0xFFBB9AF7.toInt(), // 5: Magenta
                                 0xFF7DCFFF.toInt(), // 6: Cyan
                                 0xFFA9B1D6.toInt(), // 7: White
-                                0xFF414868.toInt(), // 8: Bright Black
+                                0xFF828BAD.toInt(), // 8: Bright Black
                                 0xFFFF9E64.toInt(), // 9: Bright Red
                                 0xFF9ECE6A.toInt(), // 10: Bright Green
                                 0xFFE0AF68.toInt(), // 11: Bright Yellow
@@ -1208,7 +1220,7 @@ public enum class TerminalTheme {
                                 0xFFD699B6.toInt(), // 5: Magenta
                                 0xFF83C092.toInt(), // 6: Cyan
                                 0xFFD3C6AA.toInt(), // 7: White
-                                0xFF475258.toInt(), // 8: Bright Black
+                                0xFF98A196.toInt(), // 8: Bright Black
                                 0xFFE67E80.toInt(), // 9: Bright Red
                                 0xFFA7C080.toInt(), // 10: Bright Green
                                 0xFFDBBC7F.toInt(), // 11: Bright Yellow
@@ -1220,6 +1232,127 @@ public enum class TerminalTheme {
                         ),
                     boldAsBright = true,
                     isDark = true,
+                )
+            MIDNIGHT_INK ->
+                TerminalColorPalette(
+                    defaultForeground = 0xFFE1E9FF.toInt(),
+                    defaultBackground = 0xFF111827.toInt(),
+                    selectionForeground = 0xFFF7F9FF.toInt(),
+                    selectionBackground = 0xFF3D557F.toInt(),
+                    cursorForeground = 0xFF111827.toInt(),
+                    cursorBackground = 0xFFA9CAFF.toInt(),
+                    indexedColors =
+                        createIndexedColors(
+                            intArrayOf(
+                                0xFF1B2740.toInt(), // 0: Black
+                                0xFFFF7C91.toInt(), // 1: Red
+                                0xFF83D7AC.toInt(), // 2: Green
+                                0xFFECC36E.toInt(), // 3: Yellow
+                                0xFF83ACFF.toInt(), // 4: Blue
+                                0xFFCAA6FA.toInt(), // 5: Magenta
+                                0xFF71D0E4.toInt(), // 6: Cyan
+                                0xFFCAD6F2.toInt(), // 7: White
+                                0xFF8597BD.toInt(), // 8: Bright Black
+                                0xFFFFA9B9.toInt(), // 9: Bright Red
+                                0xFFAAF0C9.toInt(), // 10: Bright Green
+                                0xFFFFDC97.toInt(), // 11: Bright Yellow
+                                0xFFABCAFF.toInt(), // 12: Bright Blue
+                                0xFFE4BFFC.toInt(), // 13: Bright Magenta
+                                0xFFA1EAF5.toInt(), // 14: Bright Cyan
+                                0xFFF4F7FF.toInt(), // 15: Bright White
+                            ),
+                        ),
+                )
+            EMBER ->
+                TerminalColorPalette(
+                    defaultForeground = 0xFFF2DFCA.toInt(),
+                    defaultBackground = 0xFF201713.toInt(),
+                    selectionForeground = 0xFFFFF2E5.toInt(),
+                    selectionBackground = 0xFF70442D.toInt(),
+                    cursorForeground = 0xFF201713.toInt(),
+                    cursorBackground = 0xFFF7C997.toInt(),
+                    indexedColors =
+                        createIndexedColors(
+                            intArrayOf(
+                                0xFF30221A.toInt(), // 0: Black
+                                0xFFF58A79.toInt(), // 1: Red
+                                0xFFABD18B.toInt(), // 2: Green
+                                0xFFF2BA65.toInt(), // 3: Yellow
+                                0xFF8DAEF0.toInt(), // 4: Blue
+                                0xFFDDA1C2.toInt(), // 5: Magenta
+                                0xFF88CBC5.toInt(), // 6: Cyan
+                                0xFFDAC7B5.toInt(), // 7: White
+                                0xFFAA9180.toInt(), // 8: Bright Black
+                                0xFFFFB1A1.toInt(), // 9: Bright Red
+                                0xFFC4E8A6.toInt(), // 10: Bright Green
+                                0xFFFFD99A.toInt(), // 11: Bright Yellow
+                                0xFFAEC9FF.toInt(), // 12: Bright Blue
+                                0xFFF4C0DC.toInt(), // 13: Bright Magenta
+                                0xFFA9E9DF.toInt(), // 14: Bright Cyan
+                                0xFFFFF3E7.toInt(), // 15: Bright White
+                            ),
+                        ),
+                )
+            GRAPHITE ->
+                TerminalColorPalette(
+                    defaultForeground = 0xFFF4F5F7.toInt(),
+                    defaultBackground = 0xFF101113.toInt(),
+                    selectionForeground = 0xFFFFFFFF.toInt(),
+                    selectionBackground = 0xFF43566A.toInt(),
+                    cursorForeground = 0xFF101113.toInt(),
+                    cursorBackground = 0xFFFFFFFF.toInt(),
+                    indexedColors =
+                        createIndexedColors(
+                            intArrayOf(
+                                0xFF20242B.toInt(), // 0: Black
+                                0xFFFF7884.toInt(), // 1: Red
+                                0xFF8EDC88.toInt(), // 2: Green
+                                0xFFF5D46F.toInt(), // 3: Yellow
+                                0xFF80B4FF.toInt(), // 4: Blue
+                                0xFFDAA2FF.toInt(), // 5: Magenta
+                                0xFF6CDDE5.toInt(), // 6: Cyan
+                                0xFFD8DCE2.toInt(), // 7: White
+                                0xFF9A9FAA.toInt(), // 8: Bright Black
+                                0xFFFFA7AE.toInt(), // 9: Bright Red
+                                0xFFB1F7A5.toInt(), // 10: Bright Green
+                                0xFFFFE69B.toInt(), // 11: Bright Yellow
+                                0xFFAACFFF.toInt(), // 12: Bright Blue
+                                0xFFEBC5FF.toInt(), // 13: Bright Magenta
+                                0xFFA0F4FA.toInt(), // 14: Bright Cyan
+                                0xFFFFFFFF.toInt(), // 15: Bright White
+                            ),
+                        ),
+                )
+            PARCHMENT ->
+                TerminalColorPalette(
+                    defaultForeground = 0xFF302A24.toInt(),
+                    defaultBackground = 0xFFF8F3E9.toInt(),
+                    selectionForeground = 0xFFFFF8EE.toInt(),
+                    selectionBackground = 0xFF3B5069.toInt(),
+                    cursorForeground = 0xFFF8F3E9.toInt(),
+                    cursorBackground = 0xFF264969.toInt(),
+                    indexedColors =
+                        createIndexedColors(
+                            intArrayOf(
+                                0xFF211A17.toInt(), // 0: Black
+                                0xFF9C352A.toInt(), // 1: Red
+                                0xFF3D622A.toInt(), // 2: Green
+                                0xFF7C531B.toInt(), // 3: Yellow
+                                0xFF2F5794.toInt(), // 4: Blue
+                                0xFF804272.toInt(), // 5: Magenta
+                                0xFF246465.toInt(), // 6: Cyan
+                                0xFFE2DAD0.toInt(), // 7: White
+                                0xFF665D54.toInt(), // 8: Bright Black
+                                0xFFAD3E32.toInt(), // 9: Bright Red
+                                0xFF477433.toInt(), // 10: Bright Green
+                                0xFF88600C.toInt(), // 11: Bright Yellow
+                                0xFF345F9F.toInt(), // 12: Bright Blue
+                                0xFF8A4C81.toInt(), // 13: Bright Magenta
+                                0xFF2D7070.toInt(), // 14: Bright Cyan
+                                0xFFFFFDF8.toInt(), // 15: Bright White
+                            ),
+                        ),
+                    isDark = false,
                 )
         }
 

@@ -15,6 +15,7 @@
  */
 package io.github.ketraterm.app.ui
 
+import com.formdev.flatlaf.FlatClientProperties
 import io.github.ketraterm.app.appMessages
 import io.github.ketraterm.app.config.KetraTermConfig
 import io.github.ketraterm.app.config.KetraTermSettings
@@ -68,21 +69,17 @@ internal class SettingsDialog(
             override fun getPreferredSize(): Dimension = components.firstOrNull { it.isVisible }?.preferredSize ?: super.getPreferredSize()
         }.apply {
             isOpaque = true
-            background = Chrome.surface
         }
     private val pageScrollPane =
         JScrollPane(cardPanel).apply {
             isOpaque = true
             viewport.isOpaque = true
-            viewport.background = Chrome.surface
-            border = BorderFactory.createMatteBorder(0, 1, 0, 0, Chrome.border)
             horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
         }
     private val sidebarPanel =
         JPanel().apply {
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
             isOpaque = true
-            background = Chrome.surface
             border = EmptyBorder(8, 0, 8, 0)
             preferredSize = Dimension(180, -1)
         }
@@ -245,7 +242,22 @@ internal class SettingsDialog(
         JCheckBox(appMessages.text("settings.stickyCommandHeaders"), settings.config.stickyCommandHeadersEnabled).apply {
             toolTipText = appMessages.text("settings.stickyCommandHeaders.tooltip")
         }
-    private val themeCombo = createComboBox(TerminalTheme.entries.toTypedArray(), settings.theme, 220)
+    private val themeCombo =
+        createComboBox(TerminalTheme.entries.toTypedArray(), settings.theme, 220).apply {
+            renderer =
+                object : DefaultListCellRenderer() {
+                    override fun getListCellRendererComponent(
+                        list: JList<*>?,
+                        value: Any?,
+                        index: Int,
+                        isSelected: Boolean,
+                        cellHasFocus: Boolean,
+                    ): Component {
+                        val displayName = (value as? TerminalTheme)?.let { appMessages.text("settings.theme.${it.id}") }
+                        return super.getListCellRendererComponent(list, displayName, index, isSelected, cellHasFocus)
+                    }
+                }
+        }
 
     // Form Controls - Behavior
     private val treatAmbiguousCheckbox = JCheckBox(appMessages.text("settings.ambiguousWidth"), settings.config.treatAmbiguousAsWide)
@@ -343,6 +355,8 @@ internal class SettingsDialog(
     private val titlePermissionCheckbox =
         JCheckBox(appMessages.text("settings.allowTitle"), settings.config.titlePermission == TerminalTitlePermission.ALLOW)
 
+    private val footerPanel = buildFooterPanel()
+
     init {
         refreshProfiles()
         size = Dimension(820, 600)
@@ -355,13 +369,13 @@ internal class SettingsDialog(
         val splitPane =
             JPanel(BorderLayout()).apply {
                 isOpaque = true
-                background = Chrome.surface
                 add(sidebarPanel, BorderLayout.WEST)
                 add(pageScrollPane, BorderLayout.CENTER)
             }
 
         add(splitPane, BorderLayout.CENTER)
-        add(buildFooterPanel(), BorderLayout.SOUTH)
+        add(footerPanel, BorderLayout.SOUTH)
+        refreshChromeBorders()
 
         // Add Pages
         addPage("settings.general", buildGeneralPanel())
@@ -457,7 +471,6 @@ internal class SettingsDialog(
         val contentContainer =
             JPanel(BorderLayout()).apply {
                 isOpaque = true
-                background = Chrome.surface
                 name = "$categoryId.page"
                 border = EmptyBorder(0, 16, 16, 16)
                 add(panel, BorderLayout.NORTH)
@@ -597,7 +610,6 @@ internal class SettingsDialog(
                 add(Box.createHorizontalStrut(24))
                 add(
                     JLabel(appMessages.text("settings.lineHeight")).apply {
-                        foreground = Chrome.textPrimary
                         font = font.deriveFont(Font.PLAIN, 13f)
                         border = EmptyBorder(0, 0, 0, 12)
                     },
@@ -631,7 +643,6 @@ internal class SettingsDialog(
                 add(Box.createHorizontalStrut(24))
                 add(
                     JLabel(appMessages.text("settings.rows")).apply {
-                        foreground = Chrome.textPrimary
                         font = font.deriveFont(Font.PLAIN, 13f)
                         border = EmptyBorder(0, 0, 0, 12)
                     },
@@ -755,7 +766,6 @@ internal class SettingsDialog(
     ): JLabel {
         val label =
             JLabel(labelText).apply {
-                foreground = Chrome.textPrimary
                 font = font.deriveFont(Font.PLAIN, 13f)
                 applyMinimumSizing(this, 190)
             }
@@ -816,7 +826,7 @@ internal class SettingsDialog(
                 }
             val descLabel =
                 JLabel("<html>$description</html>").apply {
-                    foreground = Chrome.textSecondary
+                    putClientProperty(FlatClientProperties.STYLE, "foreground: \$KetraTerm.secondaryForeground")
                     font = font.deriveFont(Font.PLAIN, 12f)
                 }
             panel.add(descLabel, descGbc)
@@ -874,8 +884,6 @@ internal class SettingsDialog(
     private fun buildFooterPanel(): JPanel =
         JPanel(BorderLayout()).apply {
             isOpaque = true
-            background = Chrome.surface
-            border = BorderFactory.createMatteBorder(1, 0, 0, 0, Chrome.border)
 
             val leftPanel =
                 JPanel(FlowLayout(FlowLayout.LEFT, 12, 12)).apply {
@@ -912,6 +920,11 @@ internal class SettingsDialog(
             add(rightPanel, BorderLayout.EAST)
             this@SettingsDialog.rootPane.defaultButton = okButton
         }
+
+    private fun refreshChromeBorders() {
+        pageScrollPane.border = BorderFactory.createMatteBorder(0, 1, 0, 0, Chrome.border)
+        footerPanel.border = BorderFactory.createMatteBorder(1, 0, 0, 0, Chrome.border)
+    }
 
     private fun findProfile(shellPath: String): TerminalProfile? = availableProfiles.firstOrNull { it.command.firstOrNull() == shellPath }
 
@@ -1022,6 +1035,7 @@ internal class SettingsDialog(
             return
         }
         setSaving(true)
+        val previousTheme = settings.theme
         object : SwingWorker<Unit, Unit>() {
             override fun doInBackground() {
                 model.applyChanges(uiState)
@@ -1031,6 +1045,7 @@ internal class SettingsDialog(
                 setSaving(false)
                 try {
                     get()
+                    if (settings.theme != previousTheme) refreshChromeBorders()
                     if (uiState.shellPath != settings.config.shellPath) selectShell(settings.config.shellPath)
                     updateApplyButtonState()
                     if (closeAfterSave) dispose()
@@ -1251,7 +1266,6 @@ internal class SettingsDialog(
         private val nameLabel =
             JLabel(appMessages.text(categoryId)).apply {
                 font = font.deriveFont(Font.PLAIN, 13f)
-                foreground = Chrome.textPrimary
                 border = EmptyBorder(0, 12, 0, 0)
             }
 

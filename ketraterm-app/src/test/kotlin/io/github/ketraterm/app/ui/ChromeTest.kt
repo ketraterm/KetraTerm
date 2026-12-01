@@ -15,7 +15,13 @@
  */
 package io.github.ketraterm.app.ui
 
+import com.formdev.flatlaf.FlatDarkLaf
+import com.formdev.flatlaf.FlatLightLaf
+import io.github.ketraterm.app.KetraTermLookAndFeel
 import io.github.ketraterm.ui.swing.settings.TerminalTheme
+import javax.swing.JLabel
+import javax.swing.JPanel
+import javax.swing.SwingUtilities
 import javax.swing.UIManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -90,11 +96,42 @@ class ChromeTest {
     fun applyPalettePublishesChromeTokensToSwingDefaults() {
         Chrome.applyPalette(TerminalTheme.entries.first().createPalette())
 
-        assertEquals(Chrome.topBarBackground, UIManager.getColor("TitlePane.background"))
-        assertEquals(Chrome.textPrimary, UIManager.getColor("TitlePane.foreground"))
-        assertEquals(Chrome.surface, UIManager.getColor("Panel.background"))
-        assertEquals(Chrome.border, UIManager.getColor("Separator.foreground"))
-        assertEquals(Chrome.controlHover, UIManager.getColor("MenuItem.selectionBackground"))
+        assertEquals(UIManager.getColor("TitlePane.background"), Chrome.topBarBackground)
+        assertEquals(UIManager.getColor("TitlePane.foreground"), Chrome.textPrimary)
+        assertEquals(UIManager.getColor("Panel.background"), Chrome.surface)
+        assertEquals(UIManager.getColor("Separator.foreground"), Chrome.border)
+        assertEquals(UIManager.getColor("MenuItem.selectionBackground"), Chrome.controlHover)
+    }
+
+    @Test
+    fun lightAndDarkThemesRestyleExistingSwingControls() {
+        SwingUtilities.invokeAndWait {
+            val previousLookAndFeel = UIManager.getLookAndFeel()
+            val dark = TerminalTheme.ONE_DARK
+            val light = TerminalTheme.PARCHMENT
+            try {
+                KetraTermLookAndFeel.applyPalette(dark.createPalette())
+                val panel = JPanel()
+                val label = JLabel("Settings").also { panel.add(it) }
+                assertTrue(UIManager.getLookAndFeel() is FlatDarkLaf)
+
+                KetraTermLookAndFeel.applyPalette(light.createPalette())
+                SwingUtilities.updateComponentTreeUI(panel)
+                assertTrue(UIManager.getLookAndFeel() is FlatLightLaf)
+                assertEquals(Chrome.surface, panel.background)
+                assertEquals(Chrome.textPrimary, label.foreground)
+                assertContrast(light, label.text, label.foreground, panel.background)
+
+                KetraTermLookAndFeel.applyPalette(dark.createPalette())
+                SwingUtilities.updateComponentTreeUI(panel)
+                assertTrue(UIManager.getLookAndFeel() is FlatDarkLaf)
+                assertEquals(Chrome.surface, panel.background)
+                assertEquals(Chrome.textPrimary, label.foreground)
+                assertContrast(dark, label.text, label.foreground, panel.background)
+            } finally {
+                UIManager.setLookAndFeel(previousLookAndFeel)
+            }
+        }
     }
 
     private fun assertContrast(

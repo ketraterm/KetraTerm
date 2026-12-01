@@ -55,7 +55,7 @@ title_permission = "allow"
 | `font` | `size` | `16` | Integer points, 10..56. |
 | `font` | `line_height` | `1.0` | Multiplier, 0.7..1.5. |
 | `font` | `use_system_fallback_fonts` | `true` | Boolean; permits installed system fonts as fallback. |
-| `theme` | `name` | `one-dark` | `campbell`, `one-dark`, `nord`, `tokyo-night`, `everforest`. |
+| `theme` | `name` | `one-dark` | `campbell`, `one-dark`, `nord`, `tokyo-night`, `everforest`, `midnight-ink`, `ember`, `graphite`, `parchment`. |
 
 Unknown theme identifiers use `one-dark` at rendering time. Font selection uses
 Swing's font-family resolution and fallback rules. Window and scrollback values

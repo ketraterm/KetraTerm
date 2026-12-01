@@ -17,6 +17,9 @@ package io.github.ketraterm.app
 
 import com.formdev.flatlaf.FlatDarkLaf
 import com.formdev.flatlaf.FlatLaf
+import com.formdev.flatlaf.FlatLightLaf
+import io.github.ketraterm.app.ui.Chrome
+import io.github.ketraterm.render.api.TerminalColorPalette
 import java.awt.Insets
 import javax.swing.JDialog
 import javax.swing.JFrame
@@ -26,18 +29,25 @@ import javax.swing.UIManager
  * Installs the standalone application's Swing look and feel.
  */
 internal object KetraTermLookAndFeel {
-    fun install() {
+    fun install(palette: TerminalColorPalette) {
         try {
             System.setProperty("flatlaf.useWindowDecorations", "true")
             JFrame.setDefaultLookAndFeelDecorated(true)
             JDialog.setDefaultLookAndFeelDecorated(true)
 
-            FlatDarkLaf.setup()
             applyDefaults()
-            FlatLaf.updateUI()
         } catch (_: RuntimeException) {
-            // Keep the JDK default rather than failing terminal startup.
+            // Window decoration setup is optional.
         }
+        applyPalette(palette)
+    }
+
+    fun applyPalette(palette: TerminalColorPalette) {
+        val active = UIManager.getLookAndFeel()
+        if (active !is FlatLaf || active.isDark != palette.isDark) {
+            FlatLaf.setup(if (palette.isDark) FlatDarkLaf() else FlatLightLaf())
+        }
+        Chrome.applyPalette(palette)
     }
 
     private fun applyDefaults() {
@@ -54,7 +64,5 @@ internal object KetraTermLookAndFeel {
         UIManager.put("TitlePane.buttonSize", java.awt.Dimension(40, 40))
         UIManager.put("TitlePane.buttonMinimumWidth", 40)
         UIManager.put("TitlePane.buttonMaximizedHeight", 40)
-        io.github.ketraterm.app.ui.Chrome
-            .applySwingDefaults()
     }
 }

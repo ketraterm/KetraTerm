@@ -11,6 +11,13 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 
 ## [Unreleased]
 
+### Improvements
+
+- Add Midnight Ink, Ember, Graphite, and Parchment under **Appearance**.
+  Parchment pairs a light terminal palette with light window and settings controls.
+- Improve ANSI text contrast in the existing themes, including muted text
+  in the default One Dark theme.
+
 ### Fixed
 
 - Shift+Enter inserts a newline in Codex CLI on Windows. Enter submits the prompt.
