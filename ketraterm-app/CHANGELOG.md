@@ -26,6 +26,11 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 - Applications can distinguish keypad Enter and keypad arrows from their
   main-keyboard equivalents in modes that report keypad keys separately.
 
+### Security
+
+- Update the bundled JetBrains Runtime to `25.0.5.1b635.102` for the
+  November 2026 OpenJDK security fixes, including CVE-2026-114938.
+
 ## [1.0.1] - 2026-11-18
 
 ### Improvements

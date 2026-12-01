@@ -29,14 +29,7 @@ jobs:
         with:
           ref: ${{ inputs.revision }}
 
-      - name: Setup JBR 25
-        uses: actions/setup-java@v6
-        with:
-          distribution: 'jetbrains'
-          java-version: '25'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: ./.github/actions/setup-jvm
 
       - name: Build No-Runtime Archive
         run: |
@@ -101,14 +94,7 @@ jobs:
         with:
           ref: ${{ inputs.revision }}
 
-      - name: Setup JBR 25
-        uses: actions/setup-java@v6
-        with:
-          distribution: 'jetbrains'
-          java-version: '25'
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: ./.github/actions/setup-jvm
 
       - name: Install Linux Packaging Tools
         if: matrix.package_os == 'linux'
