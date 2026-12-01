@@ -37,14 +37,10 @@ internal class SectionHeader(
 
         val titleLabel =
             JLabel(title).apply {
-                foreground = Chrome.textPrimary
                 font = font.deriveFont(Font.BOLD, 13f)
             }
 
-        val separator =
-            JSeparator(JSeparator.HORIZONTAL).apply {
-                foreground = Chrome.border
-            }
+        val separator = JSeparator(JSeparator.HORIZONTAL)
 
         val gbc =
             GridBagConstraints().apply {

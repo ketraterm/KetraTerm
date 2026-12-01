@@ -1146,7 +1146,7 @@ class SwingSettingsTest {
         assertEquals(0xFFF2F2F2.toInt(), palette.defaultForeground)
         assertEquals(0xFF0C0C0C.toInt(), palette.defaultBackground)
         assertEquals(0xFF0C0C0C.toInt(), palette.indexedColor(0))
-        assertEquals(0xFFC50F1F.toInt(), palette.indexedColor(1))
+        assertEquals(palette, TerminalTheme.CAMPBELL.createPalette())
     }
 
     @Test
@@ -1165,7 +1165,7 @@ class SwingSettingsTest {
     @Test
     fun terminalThemesRemainPaletteFactoriesForHosts() {
         for (theme in TerminalTheme.entries) {
-            assertTrue(theme.createPalette().isDark)
+            assertEquals(theme != TerminalTheme.PARCHMENT, theme.createPalette().isDark, theme.id)
         }
         val palette = TerminalTheme.ONE_DARK.createPalette()
 

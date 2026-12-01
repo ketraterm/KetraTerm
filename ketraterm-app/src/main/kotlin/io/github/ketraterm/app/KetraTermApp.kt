@@ -77,9 +77,7 @@ private object KetraTermApp {
             }
         // Configuration and discovery run on the launcher thread, before entering Swing.
         SwingUtilities.invokeLater {
-            KetraTermLookAndFeel.install()
-            io.github.ketraterm.app.ui.Chrome
-                .applyPalette(settings.theme.createPalette())
+            KetraTermLookAndFeel.install(settings.theme.createPalette())
             val window =
                 io.github.ketraterm.app.ui
                     .WindowFactory(settings, profileRegistry, availableProfiles)

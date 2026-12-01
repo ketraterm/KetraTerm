@@ -499,11 +499,12 @@ class SettingsDialogDesktopTest {
         withDialog { settings, dialog, closed ->
             onEdt {
                 val theme = components(dialog).filterIsInstance<JComboBox<*>>().first { it.selectedItem is TerminalTheme }
-                theme.selectedItem = TerminalTheme.NORD
+                theme.selectedItem = TerminalTheme.PARCHMENT
                 button(dialog, "OK").doClick()
             }
             assertTrue(closed.await(5, TimeUnit.SECONDS))
-            assertEquals(TerminalTheme.NORD.id, settings.config.theme)
+            assertEquals(TerminalTheme.PARCHMENT.id, settings.config.theme)
+            assertEquals(TerminalTheme.PARCHMENT.createPalette(), settings.current().palette)
             assertEquals(TerminalClipboardPermission.DENY, settings.config.clipboardWrite)
             assertEquals(TerminalClipboardPermission.DENY, settings.config.clipboardRead)
             assertTrue(settings.config.smartSuggestionsEnabled)

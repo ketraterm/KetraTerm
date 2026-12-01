@@ -40,7 +40,7 @@ See the [Swing guide](../../ketraterm-ui-swing/README.md) for configuration.
 | Sessions | Windows, tabs, and split panes. |
 | Local shells | Shared [profile discovery and hooks](shells.md). |
 | Settings | TOML configuration and settings dialog, with live appearance updates. |
-| Appearance | FlatLaf window chrome and terminal themes. |
+| Appearance | Bundled light and dark terminal themes with matching FlatLaf window chrome. |
 | Shortcuts | [Platform shortcuts](../../ketraterm-app/docs/user-guide.md#keyboard-scrolling-and-selection), pane-local font zoom/reset, overlapping history paging, and history/live jumps. Window actions are scoped to their owning app window. Ctrl+Space passes through when no editable shell completion context is available. |
 | Initial window size | Fits the preferred grid to the monitor work area before shell output starts; saved dimensions are preserved. |
 | Open terminal here | Open another terminal at the current local directory. |

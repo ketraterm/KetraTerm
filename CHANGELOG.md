@@ -11,6 +11,13 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 
 ## [Unreleased]
 
+### Improvements
+
+- Add Midnight Ink, Ember, Graphite, and Parchment to the bundled Swing terminal
+  palettes, with higher contrast for default text and ANSI accents.
+- Improve low-contrast legacy ANSI text colors, including the bright black
+  used for muted text in shells and TUIs.
+
 ### Fixed
 
 - Preserve modifiers on Enter, Tab, and Backspace in Kitty disambiguation mode.

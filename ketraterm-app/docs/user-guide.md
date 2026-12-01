@@ -44,6 +44,11 @@ cursor appearance, and configure shell and terminal permissions. Saved
 appearance settings update open panes. Process and buffer settings apply to
 new terminals.
 
+Choose **Appearance → Color theme** for Midnight Ink's cool navy and
+periwinkle, Ember's warm espresso and amber, Graphite's near-black surface and
+bright text, or Parchment's warm ivory and deep accents. Parchment also switches
+the window and settings controls to a light appearance.
+
 The [settings reference](profile-config-toml.md) lists configuration keys,
 defaults, and file locations. Restart the app after editing `config.toml`
 directly. Built-in keyboard shortcuts follow the platform.

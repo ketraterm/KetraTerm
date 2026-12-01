@@ -15,7 +15,9 @@
  */
 package io.github.ketraterm.app.ui
 
+import com.formdev.flatlaf.FlatLaf
 import io.github.ketraterm.app.KetraTermCli
+import io.github.ketraterm.app.KetraTermLookAndFeel
 import io.github.ketraterm.app.appMessages
 import io.github.ketraterm.app.completion.StandaloneCompletionRegistry
 import io.github.ketraterm.app.completion.completionShellCapabilities
@@ -607,10 +609,11 @@ internal class TabManager(
         val theme = settings.theme
         if (theme != appliedTheme) {
             appliedTheme = theme
-            Chrome.applyPalette(theme.createPalette())
+            KetraTermLookAndFeel.applyPalette(theme.createPalette())
+            frame.rootPane.background = Chrome.surface
             frame.rootPane.putClientProperty("JRootPane.titleBarBackground", Chrome.topBarBackground)
             frame.rootPane.putClientProperty("JRootPane.titleBarForeground", Chrome.textPrimary)
-            SwingUtilities.updateComponentTreeUI(frame)
+            FlatLaf.updateUI()
             tabContentPanel.background = Chrome.terminalBackground
             tabBar.repaint()
         }
