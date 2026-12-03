@@ -18,6 +18,8 @@ package io.github.ketraterm.app
 import io.github.ketraterm.protocol.TerminalProgramResumeReport
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import kotlin.test.*
 
@@ -28,10 +30,13 @@ class ProgramResumeStoreTest {
     ) {
         val path = directory.resolve("resume")
         val arguments = listOf("editor", "space and quote \"", "", "é")
+        val owner = ProcessHandle.current().pid()
         assertNotNull(ProgramResumeStore.open(path)).use { store ->
+            val user = path.fileSystem.userPrincipalLookupService.lookupPrincipalByName(System.getProperty("user.name"))
+            assertEquals(user, Files.getOwner(path, NOFOLLOW_LINKS))
             assertNull(ProgramResumeStore.open(path))
             val current = store.capture()
-            current.report(TerminalProgramResumeReport(7, 1, arguments), directory)
+            current.report(TerminalProgramResumeReport(owner, 1, arguments), directory)
             store.seal()
             current.retire()
         }
@@ -51,17 +56,18 @@ class ProgramResumeStoreTest {
         @TempDir directory: Path,
     ) {
         val path = directory.resolve("resume")
+        val owner = ProcessHandle.current().pid()
         assertNotNull(ProgramResumeStore.open(path)).use { store ->
             val first = store.capture()
             val second = store.capture()
             val third = store.capture()
-            first.report(TerminalProgramResumeReport(7, 1, listOf("first")), directory)
-            second.report(TerminalProgramResumeReport(8, 1, listOf("second")), directory)
-            third.report(TerminalProgramResumeReport(9, 1, listOf("third")), directory)
-            first.report(TerminalProgramResumeReport(99, 2, null), directory)
-            second.report(TerminalProgramResumeReport(8, 2, null), directory)
+            first.report(TerminalProgramResumeReport(owner, 1, listOf("first")), directory)
+            second.report(TerminalProgramResumeReport(owner, 1, listOf("second")), directory)
+            third.report(TerminalProgramResumeReport(owner, 1, listOf("third")), directory)
+            first.report(TerminalProgramResumeReport(owner + 1, 2, null), directory)
+            second.report(TerminalProgramResumeReport(owner, 2, null), directory)
             third.retire()
-            third.report(TerminalProgramResumeReport(9, 3, listOf("third")), directory)
+            third.report(TerminalProgramResumeReport(owner, 3, listOf("third")), directory)
         }
         assertNotNull(ProgramResumeStore.open(path)).use { store ->
             assertEquals(listOf("first"), store.recovery.single().arguments)

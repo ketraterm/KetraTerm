@@ -322,28 +322,32 @@ internal class ProgramResumeStore private constructor(
                         .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT)
                         .build(),
                 )
-            createDirectory(
-                directory,
-                object : FileAttribute<List<AclEntry>> {
-                    override fun name() = "acl:acl"
+            val created =
+                createDirectory(
+                    directory,
+                    object : FileAttribute<List<AclEntry>> {
+                        override fun name() = "acl:acl"
 
-                    override fun value() = acl
-                },
-            )
+                        override fun value() = acl
+                    },
+                )
             if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) return false
             val current = Files.getFileAttributeView(directory, AclFileAttributeView::class.java, NOFOLLOW_LINKS)
+            // An elevated Windows token can default to Administrators as the owner.
+            if (created) current.owner = principal
             return current.owner == principal && current.acl.all { it.type() != AclEntryType.ALLOW || it.principal() == principal }
         }
 
         private fun createDirectory(
             directory: Path,
             attributes: FileAttribute<*>,
-        ) {
+        ): Boolean =
             try {
                 Files.createDirectory(directory, attributes)
+                true
             } catch (_: FileAlreadyExistsException) {
                 // Check ownership and access on the existing directory before using it.
+                false
             }
-        }
     }
 }

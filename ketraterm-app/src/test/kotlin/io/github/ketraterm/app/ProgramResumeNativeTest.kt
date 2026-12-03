@@ -38,19 +38,21 @@ class ProgramResumeNativeTest {
     fun `a live PTY report survives restart and resumes with the same arguments and directory`(
         @TempDir directory: Path,
     ) {
-        val source = Files.writeString(directory.resolve("Probe.java"), PROBE)
+        // The child's native working directory resolves aliases such as macOS /var.
+        val workingDirectory = directory.toRealPath()
+        val source = Files.writeString(workingDirectory.resolve("Probe.java"), PROBE)
         val javaBin = Path.of(System.getProperty("java.home"), "bin")
         val java = javaBin.resolve(if (Files.isRegularFile(javaBin.resolve("java.exe"))) "java.exe" else "java")
         val expected = listOf(java.toString(), source.toString(), "two words", "", "a\"b", "trailing space \\")
-        val storage = directory.resolve("resume")
+        val storage = workingDirectory.resolve("resume")
 
         assertNotNull(ProgramResumeStore.open(storage)).use { store ->
             val received = CompletableFuture<TerminalProgramResumeReport>()
             val capture = store.capture()
             TerminalSessions
                 .createLocalPty(
-                    options(expected, directory) { report ->
-                        capture.report(report, directory)
+                    options(expected, workingDirectory) { report ->
+                        capture.report(report, workingDirectory)
                         received.complete(report)
                     },
                 ).use { session ->
@@ -76,7 +78,7 @@ class ProgramResumeNativeTest {
                 )
                 val report = received.get(30, TimeUnit.SECONDS)
                 assertEquals(expected, report.arguments)
-                assertEquals(directory, Path.of(requireNotNull(report.workingDirectory)))
+                assertEquals(workingDirectory, Path.of(requireNotNull(report.workingDirectory)))
             }
         }
         assertNotNull(ProgramResumeStore.open(storage)).use { store -> assertTrue(store.recovery.isEmpty()) }
