@@ -29,8 +29,9 @@ package io.github.ketraterm.host
  * @property titlePolicy session-wide policy for OSC title updates and
  * title-stack restore operations before adapter/core title metadata changes or
  * host callbacks are emitted.
- * @property progressPolicy independent permission for OSC 9;4 reports. Denial suppresses
- * accepted progress callbacks; session policy replacement also clears retained progress.
+ * @property progressPolicy permission for OSC 9;4 progress and OSC 7501 program status.
+ * Denial suppresses reports and OSC 7501 discovery replies. Session policy replacement
+ * also clears both retained presentations.
  * Title, notification and window permissions do not govern progress.
  * @property hyperlinkPolicy whether OSC 8 hyperlinks may be retained and
  * attached to written cells.
@@ -45,7 +46,8 @@ package io.github.ketraterm.host
  * and palette queries may affect core color state or enqueue terminal-to-host bytes.
  * @property terminalResponsePolicy whether DA, DSR/CPR (including light/dark
  * scheme queries), DECRQM mode reports, window reports, DECRQCRA,
- * DECRQSS, XTGETTCAP, OSC 21 colors, Kitty graphics, and OSC 52 reads may enqueue terminal-to-host response bytes.
+ * DECRQSS, XTGETTCAP, OSC 21 colors, Kitty graphics, OSC 52 reads, and OSC 7501
+ * feature detection may enqueue terminal-to-host response bytes.
  * DENY also suppresses unsupported-mode, DECRQSS, and graphics failure replies.
  * OSC 52 reads also require clipboard read permission; denying responses suppresses
  * their empty failure replies too. Clipboard writes are unaffected.

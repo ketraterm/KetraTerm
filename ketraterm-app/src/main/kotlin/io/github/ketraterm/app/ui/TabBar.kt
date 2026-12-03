@@ -16,6 +16,8 @@
 package io.github.ketraterm.app.ui
 
 import io.github.ketraterm.app.appMessages
+import io.github.ketraterm.protocol.TerminalProgramState
+import io.github.ketraterm.protocol.TerminalProgramStatus
 import io.github.ketraterm.protocol.TerminalProgressState
 import io.github.ketraterm.session.TerminalProgress
 import io.github.ketraterm.ui.swing.host.SwingTerminalProgressAnimation
@@ -38,12 +40,45 @@ internal data class TabEntry(
     var color: Color? = null,
 ) {
     var progress: TerminalProgress? = null
+    var programStatus: TerminalProgramStatus? = null
+        private set
+    private var programStatusSource: String? = null
+    private var programStatusPaneNumber: Int? = null
+    private var programStatusLabel: String? = null
+    private var programStatusDescription: String? = null
+    var statusDescription: String? = null
+        private set
+    private var programProgress: TerminalProgress? = null
+    private val isProgramStatusActive: Boolean
+        get() = programStatus?.state == TerminalProgramState.BLOCKED || programStatus?.state == TerminalProgramState.WORKING
+    val visibleProgress: TerminalProgress? get() = if (isProgramStatusActive) programProgress else progress
     var displayTitle: String = title
         private set
 
     fun refreshDisplayTitle() {
-        val label = progress?.let(::terminalProgressLabel)
+        val progressLabel = if (isProgramStatusActive) null else progress?.let(::terminalProgressLabel)
+        val label = progressLabel ?: programStatusLabel
         displayTitle = label?.let { "[$it] $title" } ?: title
+        statusDescription = programStatusDescription?.let { if (progressLabel != null) "$displayTitle · $it" else it }
+    }
+
+    fun updateProgramStatus(
+        status: TerminalProgramStatus?,
+        paneTitle: String,
+        paneNumber: Int?,
+    ): Boolean {
+        if (programStatus == status && (status == null || (programStatusSource == paneTitle && programStatusPaneNumber == paneNumber))) {
+            return false
+        }
+        programStatus = status
+        programStatusSource = paneTitle.takeIf { status != null }
+        programStatusPaneNumber = paneNumber.takeIf { status != null }
+        val label = status?.presentationLabel()
+        programStatusLabel = label
+        programStatusDescription = if (status != null && label != null) status.description(label, paneTitle, paneNumber) else null
+        programProgress = status?.workingProgress()
+        refreshDisplayTitle()
+        return true
     }
 }
 
@@ -78,7 +113,8 @@ internal class TabBar(
     fun closeProgressAnimation() = progressAnimation.close()
 
     private fun updateAccessibleDescription() {
-        getAccessibleContext().accessibleDescription = entries.find { it.id == selectedId }?.displayTitle
+        val entry = entries.find { it.id == selectedId }
+        getAccessibleContext().accessibleDescription = entry?.statusDescription ?: entry?.displayTitle
     }
 
     private fun hasVisibleIndeterminate(): Boolean {
@@ -87,7 +123,7 @@ internal class TabBar(
             val x = layout.tabX(index) - scrollOffset
             if (x + tabWidths[index] > 0 &&
                 x < width &&
-                entries[index].progress?.state == TerminalProgressState.INDETERMINATE
+                entries[index].visibleProgress?.state == TerminalProgressState.INDETERMINATE
             ) {
                 return true
             }
@@ -267,6 +303,19 @@ internal class TabBar(
         entry.progress = progress
         progressAnimation.active = hasVisibleIndeterminate()
         entry.refreshDisplayTitle()
+        updateAccessibleDescription()
+        repaint()
+    }
+
+    fun updateProgramStatus(
+        id: String,
+        status: TerminalProgramStatus?,
+        paneTitle: String,
+        paneNumber: Int? = null,
+    ) {
+        val entry = entries.find { it.id == id } ?: return
+        if (!entry.updateProgramStatus(status, paneTitle, paneNumber)) return
+        progressAnimation.active = hasVisibleIndeterminate()
         updateAccessibleDescription()
         repaint()
     }
@@ -580,10 +629,13 @@ internal class TabBar(
         val iconX = x + TAB_LABEL_PADDING_LEFT
         val iconH = 12
         val iconDrawY = y + (h - iconH) / 2
-        val progress = entry.progress
+        val progress = entry.visibleProgress
+        val programStatus = entry.programStatus
         if (progress != null && progress.state != TerminalProgressState.HIDDEN) {
             progressIcon.progress = progress
             progressIcon.paintIcon(this, g2, iconX - 2, y + (h - 16) / 2)
+        } else if (programStatus != null) {
+            paintProgramStatus(g2, programStatus.state, iconX, iconDrawY)
         } else {
             profileIcons.icon(entry.profileKind).paintIcon(this, g2, iconX, iconDrawY)
         }
@@ -1278,6 +1330,7 @@ internal class TabBar(
         val hit = hitTest(event.x, event.y, fm)
         if (hit is HitResult.Tab) {
             val entry = entries.getOrNull(hit.index) ?: return null
+            entry.statusDescription?.let { return it }
             val w = tabWidths.getOrNull(hit.index) ?: return null
             val labelMaxWidth =
                 w - TAB_LABEL_PADDING_LEFT - ICON_TEXT_GAP - CLOSE_BUTTON_SIZE - CLOSE_BUTTON_MARGIN_RIGHT - 4

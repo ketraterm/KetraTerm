@@ -18,12 +18,7 @@ package io.github.ketraterm.app.ui
 import io.github.ketraterm.app.appMessages
 import java.awt.BorderLayout
 import java.awt.Dimension
-import javax.swing.BorderFactory
-import javax.swing.JButton
-import javax.swing.JPanel
-import javax.swing.JTextArea
-import javax.swing.SwingUtilities
-import javax.swing.UIManager
+import javax.swing.*
 
 /** Product-owned status beside retained output; it never writes text into the terminal grid. */
 internal class TerminalExitBanner(
@@ -72,6 +67,7 @@ internal class TerminalExitBanner(
                         appMessages.text("session.exit.errorWithStatus", exitCode, safeDetail)
                     }
                 }
+                exitCode == 0 -> appMessages.text("session.exit.completed")
                 exitCode != null -> appMessages.text("session.exit.failed", exitCode)
                 else -> appMessages.text("session.exit.unknown")
             }

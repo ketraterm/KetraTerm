@@ -27,6 +27,7 @@ import io.github.ketraterm.host.TerminalClipboardReadRequest
 import io.github.ketraterm.host.TerminalClipboardWriteEvent
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.TerminalHostModeCapability
+import io.github.ketraterm.protocol.TerminalProgramStatus
 import io.github.ketraterm.session.*
 import io.github.ketraterm.ui.swing.api.SwingTerminalContextMenuRequest
 import io.github.ketraterm.ui.swing.host.SwingClipboardPrompts
@@ -77,7 +78,7 @@ internal class TabManager(
     private val owningFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
     private val panes = ArrayList<TerminalPane>(INITIAL_TAB_CAPACITY)
     private val pendingCommandFinishedAlerts = ConcurrentHashMap.newKeySet<String>()
-    private val progressRefreshPending = AtomicBoolean()
+    private val statusRefreshPending = AtomicBoolean()
     private var windowProgress: TerminalProgress? = null
     private val workspace = workspaceFactory(StandaloneWorkspaceListener())
 
@@ -237,9 +238,9 @@ internal class TabManager(
     private val paneFocusListener =
         PropertyChangeListener {
             if (SwingUtilities.isEventDispatchThread()) {
-                if (!shutdownStarted.get()) refreshProgressPresentation()
+                if (!shutdownStarted.get()) refreshStatusPresentation()
             } else {
-                queueProgressRefresh()
+                queueStatusRefresh()
             }
         }
 
@@ -1054,20 +1055,6 @@ internal class TabManager(
         return panesToClose.firstOrNull()?.tab?.title ?: Chrome.APP_TITLE
     }
 
-    private fun updateTabTitle(
-        tabId: String,
-        title: String,
-    ) {
-        val visualTabId = tabRoots.entries.find { (_, root) -> root.allPanes().any { it.tab.id == tabId } }?.key ?: tabId
-        val activePane = getActivePane(visualTabId)
-        if (activePane?.tab?.id == tabId) {
-            tabBar.updateTitle(visualTabId, title)
-            if (tabBar.selectedId() == visualTabId) {
-                updateFrameTitle()
-            }
-        }
-    }
-
     private fun updateTabColor(
         tabId: String,
         colorHex: String?,
@@ -1080,16 +1067,20 @@ internal class TabManager(
         }
     }
 
-    private fun updateFrameTitle() = refreshProgressPresentation()
+    private fun updateFrameTitle() = refreshStatusPresentation()
 
     /** Reads retained state at delivery time; one EDT wake covers bursts from every session. */
-    private fun refreshProgressPresentation() {
+    private fun refreshStatusPresentation() {
         check(SwingUtilities.isEventDispatchThread())
-        for (tabId in tabRoots.keys) {
+        for ((tabId, root) in tabRoots) {
             val pane = getActivePane(tabId) ?: continue
-            val progress = pane.tab.session.progress.value
-            tabBar.updateTitle(tabId, pane.tab.title)
-            tabBar.updateProgress(tabId, progress)
+            val title = pane.tab.title
+            val session = pane.tab.session
+            val status = session.programStatuses.value.maxByOrNull { it.presentationPriority() }
+            val paneNumber = if (status != null && root is ParentNode) root.allPanes().indexOf(pane) + 1 else null
+            tabBar.updateTitle(tabId, title)
+            tabBar.updateProgress(tabId, session.progress.value)
+            tabBar.updateProgramStatus(tabId, status, title, paneNumber)
         }
         val title = tabBar.selectedDisplayTitle() ?: Chrome.APP_TITLE
         if (frame.title != title) frame.title = title
@@ -1105,11 +1096,11 @@ internal class TabManager(
         }
     }
 
-    private fun queueProgressRefresh() {
-        if (shutdownStarted.get() || !progressRefreshPending.compareAndSet(false, true)) return
+    private fun queueStatusRefresh() {
+        if (shutdownStarted.get() || !statusRefreshPending.compareAndSet(false, true)) return
         SwingUtilities.invokeLater {
-            progressRefreshPending.set(false)
-            if (!shutdownStarted.get()) refreshProgressPresentation()
+            statusRefreshPending.set(false)
+            if (!shutdownStarted.get()) refreshStatusPresentation()
         }
     }
 
@@ -1133,7 +1124,14 @@ internal class TabManager(
             tab: TerminalWorkspaceTab,
             progress: TerminalProgress,
         ) {
-            queueProgressRefresh()
+            queueStatusRefresh()
+        }
+
+        override fun programStatusesChanged(
+            tab: TerminalWorkspaceTab,
+            statuses: List<TerminalProgramStatus>,
+        ) {
+            queueStatusRefresh()
         }
 
         override fun tabOpened(tab: TerminalWorkspaceTab) {
@@ -1230,9 +1228,7 @@ internal class TabManager(
             tab: TerminalWorkspaceTab,
             title: String,
         ) {
-            SwingUtilities.invokeLater {
-                updateTabTitle(tab.id, tab.title)
-            }
+            queueStatusRefresh()
         }
 
         override fun colorChanged(
@@ -1251,7 +1247,11 @@ internal class TabManager(
         ) {
             SwingUtilities.invokeLater {
                 val pane = panes.firstOrNull { it.tab == tab } ?: return@invokeLater
-                if (failure != null || exitCode != 0) {
+                if (failure != null ||
+                    exitCode != 0 ||
+                    tab.session.programStatuses.value
+                        .isNotEmpty()
+                ) {
                     pane.showExitStatus(exitCode, failure)
                     refreshWindowResizeTarget()
                 } else {

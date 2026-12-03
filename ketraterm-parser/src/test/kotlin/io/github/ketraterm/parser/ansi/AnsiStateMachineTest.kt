@@ -203,6 +203,7 @@ class AnsiStateMachineTest {
         utf8Action: Int,
         stEndAction: Int,
         canSubEndAction: Int,
+        ignoredByteAction: Int = FsmAction.IGNORE,
     ) {
         assertClasses(escapeState, stringAsciiPayloadClassesExceptSt, bodyState, asciiAction)
 
@@ -211,8 +212,8 @@ class AnsiStateMachineTest {
             { assertTransition(escapeState, ByteClass.UTF8_PAYLOAD, bodyState, utf8Action) },
             { assertTransition(escapeState, ByteClass.ST_INTRO, AnsiState.GROUND, stEndAction) },
             { assertTransition(escapeState, ByteClass.CAN_SUB, AnsiState.GROUND, canSubEndAction) },
-            { assertTransition(escapeState, ByteClass.ESC, escapeState, FsmAction.IGNORE) },
-            { assertTransition(escapeState, ByteClass.DEL, escapeState, FsmAction.IGNORE) },
+            { assertTransition(escapeState, ByteClass.ESC, escapeState, ignoredByteAction) },
+            { assertTransition(escapeState, ByteClass.DEL, escapeState, ignoredByteAction) },
         )
     }
 
@@ -380,9 +381,11 @@ class AnsiStateMachineTest {
         }
 
         @Test
-        fun `DEL is ignored outside graphics and invalidates graphics collection`() {
+        fun `DEL is routed by OSC and graphics collection and ignored elsewhere`() {
             for (state in states) {
                 when (state) {
+                    AnsiState.OSC_STRING, AnsiState.OSC_ESCAPE ->
+                        assertTransition(state, ByteClass.DEL, state, FsmAction.OSC_EXECUTE_CONTROL)
                     AnsiState.APC_STRING -> assertTransition(state, ByteClass.DEL, state, FsmAction.APC_PUT)
                     AnsiState.APC_ESCAPE -> assertTransition(state, ByteClass.DEL, AnsiState.APC_STRING, FsmAction.APC_INVALID)
                     else -> assertTransition(state, ByteClass.DEL, state, FsmAction.IGNORE)
@@ -937,6 +940,7 @@ class AnsiStateMachineTest {
                 utf8Action = FsmAction.OSC_PUT_UTF8,
                 stEndAction = FsmAction.OSC_END,
                 canSubEndAction = FsmAction.STRING_END,
+                ignoredByteAction = FsmAction.OSC_EXECUTE_CONTROL,
             )
         }
 

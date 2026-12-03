@@ -28,6 +28,9 @@ internal object ControlStringPolicy {
     const val MAX_POINTER_SHAPE_BYTES: Int = 32
     const val MAX_COLOR_STACK_BYTES: Int = 6
 
+    const val PROGRAM_STATUS_COMMAND: Int = 7501
+    const val MAX_PROGRAM_STATUS_WIRE_BYTES: Int = 4096
+
     /** Includes actual envelope overhead; Long arithmetic prevents a host budget from wrapping. */
     fun clipboardLimit(
         dataStart: Int,
@@ -45,6 +48,8 @@ internal object ControlStringPolicy {
     ): Int =
         when (command) {
             22 -> MAX_POINTER_SHAPE_BYTES
+            // Reserve two bytes for the introducer and one for BEL. ST is checked at dispatch.
+            PROGRAM_STATUS_COMMAND -> MAX_PROGRAM_STATUS_WIRE_BYTES - 3
             30001, 30101 -> MAX_COLOR_STACK_BYTES
             0, 1, 2, 4, 7, 8, 9, 21, 52, 104, 133, 777 -> MAX_PAYLOAD_BYTES
             // Three implemented dynamic-color targets, with room for color syntax and whitespace.

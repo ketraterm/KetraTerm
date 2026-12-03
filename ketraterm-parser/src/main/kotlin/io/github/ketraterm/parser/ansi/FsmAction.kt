@@ -83,7 +83,7 @@ internal object FsmAction {
     /** Route one non-ASCII raw byte through the DCS collection policy without UTF-8 decoding. */
     const val DCS_PUT_UTF8: Int = 18
 
-    /** Execute a C0 byte while inside OSC. BEL terminates; ordinary C0 is ignored. */
+    /** Handle controls, DEL, or a repeated ESC while collecting OSC. BEL terminates. */
     const val OSC_EXECUTE_CONTROL: Int = 19
 
     /** Finish OSC collection and dispatch an eligible complete payload. */

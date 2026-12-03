@@ -176,6 +176,16 @@ public final class io/github/ketraterm/parser/spi/TerminalCommandSink$DefaultImp
 	public static fun requestTerminalVersion (Lio/github/ketraterm/parser/spi/TerminalCommandSink;)V
 }
 
+public abstract interface class io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink : io/github/ketraterm/parser/spi/TerminalCommandSink {
+	public abstract fun queryProgramStatusSupport ()V
+	public abstract fun updateProgramStatus (Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate;)V
+}
+
+public final class io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink$DefaultImpls {
+	public static fun requestClipboard (Lio/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink;Ljava/lang/String;Ljava/lang/String;)V
+	public static fun requestTerminalVersion (Lio/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink;)V
+}
+
 public abstract interface class io/github/ketraterm/parser/spi/TerminalProgressCommandSink : io/github/ketraterm/parser/spi/TerminalCommandSink {
 	public abstract fun setProgress (Lio/github/ketraterm/protocol/TerminalProgressState;I)V
 }

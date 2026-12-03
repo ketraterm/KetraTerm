@@ -24,6 +24,7 @@ import io.github.ketraterm.input.policy.PasteControlPolicy
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.ShellIntegrationEvent
 import io.github.ketraterm.protocol.TerminalHostModeCapability
+import io.github.ketraterm.protocol.TerminalProgramStatus
 import io.github.ketraterm.pty.PtyEventListener
 import io.github.ketraterm.pty.PtyOptions
 import io.github.ketraterm.pty.TerminalSessions
@@ -283,6 +284,12 @@ public class TerminalWorkspace internal constructor(
                                     if (tabBySession(session) === tab) listener.progressChanged(tab, progress)
                                 }
                             }
+                        val programStatusJob =
+                            launch(presentationFailureHandler) {
+                                session.programStatuses.collect { statuses ->
+                                    if (tabBySession(session) === tab) listener.programStatusesChanged(tab, statuses)
+                                }
+                            }
                         val startupJob =
                             session.startupCommandStatus?.let { status ->
                                 launch(presentationFailureHandler) {
@@ -298,10 +305,15 @@ public class TerminalWorkspace internal constructor(
                             startupJob?.cancel()
                             processTitleJob.cancelAndJoin()
                             progressJob.cancelAndJoin()
+                            programStatusJob.cancelAndJoin()
                             var failure = captureCleanupFailure(null) { tab.updateForegroundProcessName(null) }
                             failure =
                                 captureCleanupFailure(failure) {
                                     tabBySession(session)?.let { listener.progressChanged(it, session.progress.value) }
+                                }
+                            failure =
+                                captureCleanupFailure(failure) {
+                                    tabBySession(session)?.let { listener.programStatusesChanged(it, session.programStatuses.value) }
                                 }
                             failure =
                                 captureCleanupFailure(failure) {
@@ -974,6 +986,16 @@ public class TerminalWorkspaceTab internal constructor(
  * Host-neutral workspace events.
  */
 public interface TerminalWorkspaceListener {
+    /**
+     * Immutable OSC 7501 records for [tab]. Delivery is asynchronous, outside
+     * the workspace lock, and may conflate updates. Consumers that schedule
+     * presentation can read [TerminalSession.programStatuses] again at delivery.
+     */
+    public fun programStatusesChanged(
+        tab: TerminalWorkspaceTab,
+        statuses: List<TerminalProgramStatus>,
+    ): Unit = Unit
+
     /**
      * Current retained progress for [tab], including the initial hidden state.
      * Called asynchronously on a workspace worker after tab publication, outside

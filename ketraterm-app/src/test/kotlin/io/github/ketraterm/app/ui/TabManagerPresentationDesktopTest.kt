@@ -19,8 +19,12 @@ import io.github.ketraterm.app.config.KetraTermConfig
 import io.github.ketraterm.app.config.KetraTermConfigManager
 import io.github.ketraterm.app.config.KetraTermSettings
 import io.github.ketraterm.core.TerminalBuffers
+import io.github.ketraterm.host.HostEventSink
 import io.github.ketraterm.host.TerminalTitlePermission
+import io.github.ketraterm.protocol.TerminalProgramState
+import io.github.ketraterm.protocol.TerminalProgramStatus
 import io.github.ketraterm.protocol.TerminalProgressState
+import io.github.ketraterm.pty.PtyEventListener
 import io.github.ketraterm.session.TerminalProgress
 import io.github.ketraterm.session.TerminalSession
 import io.github.ketraterm.transport.TerminalConnector
@@ -36,6 +40,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
 import java.awt.*
+import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import java.lang.reflect.Proxy
 import java.nio.file.Path
@@ -187,6 +192,99 @@ class TabManagerPresentationDesktopTest {
     }
 
     @Test
+    fun `status follows the active split and survives process exit`(
+        @TempDir directory: Path,
+    ) {
+        Fixture(directory).use { fixture ->
+            val first = fixture.open()
+            onEdt { first.tab.customTitle = "First" }
+            val second = fixture.split(first)
+            onEdt {
+                second.tab.customTitle = "Second"
+                fixture.focus(first.terminal)
+            }
+            fixture.reportStatus(first.tab, "state=working", TerminalProgramState.WORKING)
+            fixture.reportStatus(second.tab, "state=blocked:kind=permission:msg=Q29uZmlybQ", TerminalProgramState.BLOCKED)
+            onEdt {
+                assertEquals("[Working] First", fixture.bar.selectedDisplayTitle())
+                assertEquals("[Working] First", fixture.frame.title)
+                fixture.assertStatusDescription("Working · Pane 1 · First")
+                fixture.focus(second.terminal)
+                assertEquals("[Waiting for approval] Second", fixture.bar.selectedDisplayTitle())
+                assertEquals("[Waiting for approval] Second", fixture.frame.title)
+                fixture.assertStatusDescription("Waiting for approval · Pane 2 · Second · Confirm")
+                fixture.focus(first.terminal)
+                assertEquals("[Working] First", fixture.frame.title)
+            }
+
+            fixture.reportStatus(first.tab, "state=clear", null)
+            fixture.reportStatus(second.tab, "state=done", TerminalProgramState.DONE)
+            fixture.finish(second.tab)
+            onEdt {
+                assertEquals("First", fixture.frame.title)
+                assertTrue(SwingUtilities.isDescendingFrom(second.terminal, fixture.frame))
+                fixture.focus(second.terminal)
+                assertEquals("[Done] Second", fixture.frame.title)
+                fixture.assertStatusDescription("Done · Pane 2 · Second")
+            }
+        }
+    }
+
+    @Test
+    fun `progress from a new command takes precedence over a retained completed status`(
+        @TempDir directory: Path,
+    ) {
+        Fixture(directory).use { fixture ->
+            val pane = fixture.open()
+            fixture.reportStatus(pane.tab, "state=done", TerminalProgramState.DONE)
+            fixture.emit(pane.tab, "\u001b]133;A\u0007")
+            fixture.report(pane.tab, 1, 45)
+            onEdt {
+                assertEquals("[45%] Progress", fixture.bar.selectedDisplayTitle())
+                assertEquals("[45%] Progress", fixture.frame.title)
+                assertEquals(
+                    TerminalProgramState.DONE,
+                    pane.tab.session.programStatuses.value
+                        .single()
+                        .state,
+                )
+            }
+            fixture.report(pane.tab, 0, 0)
+            onEdt { assertEquals("[Done] Progress", fixture.frame.title) }
+        }
+    }
+
+    @Test
+    fun `status tooltip identifies the active split when titles match or change`(
+        @TempDir directory: Path,
+    ) {
+        Fixture(directory, titlePermission = TerminalTitlePermission.ALLOW).use { fixture ->
+            val first = fixture.open()
+            val second = fixture.split(first)
+            onEdt { fixture.focus(first.terminal) }
+            fixture.reportStatus(first.tab, "state=blocked:kind=question", TerminalProgramState.BLOCKED)
+            fixture.reportStatus(second.tab, "state=blocked:kind=question", TerminalProgramState.BLOCKED)
+            onEdt {
+                assertEquals(first.tab.title, second.tab.title)
+                fixture.assertStatusDescription("Waiting for an answer · Pane 1 · Progress")
+                fixture.focus(second.terminal)
+                fixture.assertStatusDescription("Waiting for an answer · Pane 2 · Progress")
+                fixture.focus(first.terminal)
+            }
+
+            fixture.emit(second.tab, "\u001b]2;Renamed\u0007")
+            onEdt {
+                assertEquals("Renamed", second.tab.title)
+                assertEquals("[Waiting for an answer] Progress", fixture.frame.title)
+                fixture.assertStatusDescription("Waiting for an answer · Pane 1 · Progress")
+                fixture.focus(second.terminal)
+                assertEquals("[Waiting for an answer] Renamed", fixture.frame.title)
+                fixture.assertStatusDescription("Waiting for an answer · Pane 2 · Renamed")
+            }
+        }
+    }
+
+    @Test
     fun `focused split controls shared tab and window presentation`(
         @TempDir directory: Path,
     ) {
@@ -213,6 +311,7 @@ class TabManagerPresentationDesktopTest {
 
     private class Fixture(
         directory: Path,
+        titlePermission: TerminalTitlePermission = TerminalTitlePermission.DENY,
     ) : AutoCloseable {
         private val profile = TerminalProfile("progress", "Progress", listOf("unused"), workingDirectory = directory)
         private val connectors = CopyOnWriteArrayList<ControlledConnector>()
@@ -225,6 +324,8 @@ class TabManagerPresentationDesktopTest {
                 }
             }
         private val expectation = AtomicReference<Expectation?>()
+        private val statusObserver = AtomicReference<((TerminalWorkspaceTab, List<TerminalProgramStatus>) -> Unit)?>(null)
+        private val exitObserver = AtomicReference<((TerminalWorkspaceTab) -> Unit)?>(null)
         val colorChanges = LinkedBlockingQueue<Runnable>()
         val bar = onEdt { TabBar({}, {}, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }) }
         private val content = onEdt { JPanel(CardLayout()) }
@@ -247,7 +348,7 @@ class TabManagerPresentationDesktopTest {
                     cursorBlinkMillis = 0,
                     smartSuggestionsEnabled = false,
                     showForegroundProcessName = false,
-                    titlePermission = TerminalTitlePermission.DENY,
+                    titlePermission = titlePermission,
                 ),
             )
             manager =
@@ -283,14 +384,37 @@ class TabManagerPresentationDesktopTest {
                                             }
                                         }
                                     }
+
+                                    override fun programStatusesChanged(
+                                        tab: TerminalWorkspaceTab,
+                                        statuses: List<TerminalProgramStatus>,
+                                    ) {
+                                        listener.programStatusesChanged(tab, statuses)
+                                        statusObserver.get()?.invoke(tab, statuses)
+                                    }
+
+                                    override fun sessionClosed(
+                                        tab: TerminalWorkspaceTab,
+                                        exitCode: Int?,
+                                        failure: Throwable?,
+                                    ) {
+                                        listener.sessionClosed(tab, exitCode, failure)
+                                        exitObserver.get()?.invoke(tab)
+                                    }
                                 }
-                            workspace(recording) { options ->
+                            workspace(recording) { options, events ->
                                 val connector = ControlledConnector { nextStarted.getAndSet(null)?.complete(Unit) }
                                 connectors += connector
                                 TerminalSession
                                     .create(
                                         TerminalBuffers.create(options.columns, options.rows),
                                         connector,
+                                        hostEvents =
+                                            object : HostEventSink by HostEventSink.NONE {
+                                                override fun windowTitleChanged(title: String) {
+                                                    events.windowTitleChanged(connector.session, title)
+                                                }
+                                            },
                                         hostPolicy = options.hostPolicy,
                                     ).also { connector.session = it }
                             }
@@ -331,6 +455,46 @@ class TabManagerPresentationDesktopTest {
         }
 
         fun focus(component: Component) = focusManager.focus(component)
+
+        fun emit(
+            tab: TerminalWorkspaceTab,
+            text: String,
+        ) = connectors.single { it.session === tab.session }.emit(text)
+
+        fun assertStatusDescription(expected: String) {
+            bar.setSize(600, 40)
+            val hover = MouseEvent(bar, MouseEvent.MOUSE_MOVED, 0, 0, 100, 20, 0, false)
+            assertEquals(expected, bar.getToolTipText(hover))
+            assertEquals(expected, bar.accessibleContext.accessibleDescription)
+        }
+
+        fun reportStatus(
+            tab: TerminalWorkspaceTab,
+            body: String,
+            expected: TerminalProgramState?,
+        ) {
+            val delivered = CompletableFuture<Unit>()
+            statusObserver.set { source, records ->
+                if (source === tab && records.firstOrNull()?.state == expected) delivered.complete(Unit)
+            }
+            try {
+                emit(tab, "\u001b]7501;$body\u0007")
+                delivered.get(10, TimeUnit.SECONDS)
+            } finally {
+                statusObserver.set(null)
+            }
+        }
+
+        fun finish(tab: TerminalWorkspaceTab) {
+            val delivered = CompletableFuture<Unit>()
+            exitObserver.set { source -> if (source === tab) delivered.complete(Unit) }
+            try {
+                connectors.single { it.session === tab.session }.finish()
+                delivered.get(10, TimeUnit.SECONDS)
+            } finally {
+                exitObserver.set(null)
+            }
+        }
 
         fun tabPixels(): IntArray =
             onEdt {
@@ -421,6 +585,8 @@ class TabManagerPresentationDesktopTest {
             listener.onBytes(bytes, 0, bytes.size)
         }
 
+        fun finish() = listener.onClosed(0)
+
         override fun resize(
             columns: Int,
             rows: Int,
@@ -445,13 +611,14 @@ class TabManagerPresentationDesktopTest {
     private companion object {
         private fun workspace(
             listener: TerminalWorkspaceListener,
-            createSession: (TerminalWorkspaceOpenOptions) -> TerminalSession,
+            createSession: (TerminalWorkspaceOpenOptions, PtyEventListener) -> TerminalSession,
         ): TerminalWorkspace {
             val factoryType = Class.forName("io.github.ketraterm.workspace.TerminalWorkspaceSessionFactory")
             val factory =
                 Proxy.newProxyInstance(factoryType.classLoader, arrayOf(factoryType)) { _, method, args ->
                     check(method.name == "create")
-                    createSession(requireNotNull(args)[1] as TerminalWorkspaceOpenOptions)
+                    checkNotNull(args)
+                    createSession(args[1] as TerminalWorkspaceOpenOptions, args[2] as PtyEventListener)
                 }
             return TerminalWorkspace::class.java
                 .getDeclaredConstructor(TerminalWorkspaceListener::class.java, factoryType, CoroutineDispatcher::class.java)

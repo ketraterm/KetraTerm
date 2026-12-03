@@ -15,6 +15,9 @@
  */
 package io.github.ketraterm.app.ui
 
+import io.github.ketraterm.protocol.TerminalProgramBlockingKind
+import io.github.ketraterm.protocol.TerminalProgramState
+import io.github.ketraterm.protocol.TerminalProgramStatus
 import io.github.ketraterm.protocol.TerminalProgressState
 import io.github.ketraterm.session.TerminalProgress
 import io.github.ketraterm.workspace.TerminalProfileKind
@@ -60,6 +63,57 @@ class TabBarProgressTest {
             bar.removeTab("build")
             bar.updateProgress("build", TerminalProgress(TerminalProgressState.NORMAL, 75))
             assertEquals(null, bar.selectedTitle())
+        }
+
+    @Test
+    fun `live progress uses tab icon and title while a result remains available`() =
+        onEdt {
+            val bar = TabBar({}, {}, {}, { _, _ -> }, { _, _ -> }, { _, _ -> })
+            val tab = TabEntry("build", "Build", TerminalProfileKind.DEFAULT)
+            bar.addTab(tab)
+            bar.selectTab("build")
+            bar.updateProgramStatus("build", TerminalProgramStatus(null, TerminalProgramState.DONE), "Build")
+            assertEquals("[Done] Build", bar.selectedDisplayTitle())
+
+            val activeProgress = TerminalProgress(TerminalProgressState.NORMAL, 35)
+            bar.updateProgress("build", activeProgress)
+            assertEquals(activeProgress, tab.visibleProgress)
+            assertEquals("[35%] Build", bar.selectedDisplayTitle())
+            assertEquals("[35%] Build · Done · Build", bar.accessibleContext.accessibleDescription)
+
+            bar.updateProgress("build", TerminalProgress(TerminalProgressState.HIDDEN, 0))
+            assertEquals("[Done] Build", bar.selectedDisplayTitle())
+            assertEquals("Done · Build", bar.accessibleContext.accessibleDescription)
+            bar.closeProgressAnimation()
+        }
+
+    @Test
+    fun `program status identifies its pane sanitizes details and restores ordinary progress when cleared`() =
+        onEdt {
+            val bar = TabBar({}, {}, {}, { _, _ -> }, { _, _ -> }, { _, _ -> })
+            val tab = TabEntry("build", "Build", TerminalProfileKind.DEFAULT)
+            bar.addTab(tab)
+            bar.selectTab("build")
+            bar.updateProgress("build", TerminalProgress(TerminalProgressState.NORMAL, 50))
+            val blocked =
+                TerminalProgramStatus(
+                    id = "build/deploy",
+                    state = TerminalProgramState.BLOCKED,
+                    kind = TerminalProgramBlockingKind.PERMISSION,
+                    title = "<html>Deploy",
+                    message = "Review\u202e first",
+                )
+            bar.updateProgramStatus("build", blocked, "Deploy split")
+            assertEquals("Build", bar.selectedTitle())
+            assertEquals("[Waiting for approval] Build", bar.selectedDisplayTitle())
+            assertEquals("Waiting for approval · Deploy split · <html>Deploy · Review first", bar.accessibleContext.accessibleDescription)
+            assertEquals(null, tab.visibleProgress)
+            bar.updateProgramStatus("build", TerminalProgramStatus(null, TerminalProgramState.WORKING, progress = 42), "Build")
+            assertEquals(TerminalProgress(TerminalProgressState.NORMAL, 42), tab.visibleProgress)
+            bar.updateProgramStatus("build", null, "Build")
+            assertEquals("[50%] Build", bar.accessibleContext.accessibleDescription)
+            assertEquals(TerminalProgress(TerminalProgressState.NORMAL, 50), tab.visibleProgress)
+            bar.closeProgressAnimation()
         }
 
     private fun <T> onEdt(action: () -> T): T {

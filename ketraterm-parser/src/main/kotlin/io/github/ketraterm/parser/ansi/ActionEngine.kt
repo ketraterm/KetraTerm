@@ -175,12 +175,10 @@ internal class ActionEngine(
                 state.fsmState = nextState
             }
 
-            FsmAction.OSC_PUT_ASCII -> {
-                putOscPayloadByte(state, byteValue)
-                state.fsmState = nextState
-            }
-
-            FsmAction.OSC_PUT_UTF8 -> {
+            FsmAction.OSC_PUT_ASCII,
+            FsmAction.OSC_PUT_UTF8,
+            -> {
+                if (state.fsmState == AnsiState.OSC_ESCAPE) putOscControlByte(state, ControlCode.ESC)
                 putOscPayloadByte(state, byteValue)
                 state.fsmState = nextState
             }
@@ -203,16 +201,21 @@ internal class ActionEngine(
             }
 
             FsmAction.OSC_EXECUTE_CONTROL -> {
-                if (byteValue == ControlCode.BEL) {
-                    finishOsc(state, AnsiState.GROUND)
-                } else {
-                    // Ordinary C0 inside OSC is ignored.
-                    state.fsmState = nextState
+                if (state.fsmState == AnsiState.OSC_ESCAPE) putOscControlByte(state, ControlCode.ESC)
+                when (byteValue) {
+                    ControlCode.BEL -> finishOsc(state, AnsiState.GROUND, terminatorBytes = 1)
+                    ControlCode.ESC -> state.fsmState = nextState
+                    else -> {
+                        putOscControlByte(state, byteValue)
+                        // A strict OSC terminator requires ESC and backslash to be adjacent.
+                        state.fsmState =
+                            if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND) AnsiState.OSC_STRING else nextState
+                    }
                 }
             }
 
             FsmAction.OSC_END -> {
-                finishOsc(state, nextState)
+                finishOsc(state, nextState, terminatorBytes = 2)
             }
 
             FsmAction.DCS_END -> {
@@ -371,6 +374,9 @@ internal class ActionEngine(
             val builtInLimit = ControlStringPolicy.oscLimit(state.payloadCode)
             val custom = builtInLimit == 0 && state.payloadCode >= 0 && customOscHandler != null
             selectPayloadLimit(state, if (custom) customOscPayloadLimitBytes else builtInLimit, allowGrowth = custom)
+            if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND && state.oscHeaderContainsIgnoredByte) {
+                state.discardOverflowedPayload()
+            }
         } else if (state.payloadCode == 52) {
             if (state.clipboardDataStart < 0 && byteValue == ';'.code) {
                 state.clipboardDataStart = state.payloadLength
@@ -378,11 +384,28 @@ internal class ActionEngine(
         }
     }
 
+    private fun putOscControlByte(
+        state: ParserState,
+        byteValue: Int,
+    ) {
+        if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND) {
+            putPayloadByte(state, byteValue)
+        } else if (!state.payloadHeaderComplete) {
+            state.oscHeaderContainsIgnoredByte = true
+        }
+    }
+
     private fun finishOsc(
         state: ParserState,
         nextState: Int,
+        terminatorBytes: Int,
     ) {
         try {
+            if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND &&
+                state.payloadLength > ControlStringPolicy.MAX_PROGRAM_STATUS_WIRE_BYTES - 2 - terminatorBytes
+            ) {
+                return
+            }
             oscDispatcher.dispatch(
                 sink = sink,
                 payload = state.payloadBuffer,

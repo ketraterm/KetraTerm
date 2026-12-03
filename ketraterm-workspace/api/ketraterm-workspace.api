@@ -52,6 +52,7 @@ public abstract interface class io/github/ketraterm/workspace/TerminalWorkspaceL
 	public fun minimizeWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public fun moveWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;II)V
 	public fun paletteChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/render/api/TerminalColorPalette;)V
+	public fun programStatusesChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Ljava/util/List;)V
 	public fun progressChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/session/TerminalProgress;)V
 	public fun raiseWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public fun readClipboard (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/host/TerminalClipboardReadRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -88,6 +89,7 @@ public final class io/github/ketraterm/workspace/TerminalWorkspaceListener$Defau
 	public static fun minimizeWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public static fun moveWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;II)V
 	public static fun paletteChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/render/api/TerminalColorPalette;)V
+	public static fun programStatusesChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Ljava/util/List;)V
 	public static fun progressChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/session/TerminalProgress;)V
 	public static fun raiseWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public static fun readClipboard (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/host/TerminalClipboardReadRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

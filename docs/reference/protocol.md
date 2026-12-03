@@ -167,6 +167,27 @@ pointer. See [Ghostty's basic command](https://ghostty.org/docs/vt/osc/22), the
 [Kitty specification](https://sw.kovidgoyal.net/kitty/pointer-shapes/), and
 [remaining extensions](../terminal-feature-gap-map.md#optional-protocol-work).
 
+## Program status
+
+Programs can report idle, working, blocked, done, or error through OSC 7501.
+The [Program Status Protocol](https://www.superlogical.com/rex/docs/build/program-status)
+defines optional blocked reasons, progress, application IDs, and Base64 UTF-8
+titles and messages. Unknown fields are ignored. Updates replace whole records
+at a root or slash-delimited ID. Clearing a record also clears its descendants.
+Records carry the nearest ancestor's application ID when they lack their own.
+
+Each session retains up to 256 records and evicts the least recently updated
+record at capacity. Prompt start (OSC 133 A) and process exit clear idle,
+working, and blocked records. Done and error survive both. RIS clears all
+records. DECSTR and screen changes preserve them.
+
+`HostPolicy.progressPolicy` governs report acceptance and clears retained
+status when revoked. The fixed discovery reply to `OSC 7501 ; ? ST` also
+requires terminal-response permission. The reply contains no report data.
+Decoded titles and messages must be valid UTF-8 without C0, DEL, or C1 controls.
+Hosts must present report text as plain text. The standalone app strips
+invisible formatting controls from status tooltips and accessible descriptions.
+
 ## Payload limits
 
 OSC/DCS limits count collected bytes, including family headers/separators and
@@ -179,6 +200,7 @@ separate header and payload budgets.
 | Dynamic colors 10/11/12/110/111/112 | 256 bytes. |
 | Pointer shape 22 | 32 bytes. |
 | Color stack 30001/30101 | 6 bytes, including the command number and optional empty semicolon. |
+| Program status 7501 | 4,096 wire bytes including the introducer, terminator, and control bytes. Encoded title and message limits are 256 and 2,732 bytes, with decoded limits of 192 and 2,048 bytes. |
 | DECRQSS | 64 bytes. |
 | XTGETTCAP | 4,096 bytes. |
 | Custom OSC | 4,096 bytes by default; configurable full-envelope limit, with a separate 4,096-byte header limit. |
@@ -211,6 +233,7 @@ text, or requests completion by itself; it adds no terminal-response allowlist e
 | XTGETTCAP | Identity, colors, parameterized scrolling, paste delimiters, underline capabilities and legacy keyboard names from the [explicit allowlist](#xtgettcap). Each well-formed name receives its own success or failure frame. |
 | Kitty colors (OSC 21) | Indices 0–255, `foreground`, `background`, `cursor`, `cursor_text`, `selection_foreground`, `selection_background`. Unknown keys receive `unknown=` plus unpadded Base64 of the original key. Palette permission gates the command; terminal-response permission additionally gates every reply. |
 | Kitty graphics (APC G) | Identified inline RGB/RGBA and PNG requests, including zlib transfers, validate actual data before success; unsupported formats/media/actions return fixed `ENOTSUP` errors. Queries require nonzero `i`. Quiet flags and terminal-response permission govern every reply; no window-manipulation permission is required. |
+| Program status (OSC 7501) | A supporting host with progress and terminal-response permissions replies with `OSC 7501 ; ? ST` in sequence order. |
 | Device identity | `TERM=xterm-256color`, `COLORTERM=truecolor`, VT420-class primary DA, and secondary DA. No DA3 unique identity. |
 | XTVERSION | Product/build identity from `CSI > q` or `CSI > 0 q`; see the [reply contract](#xtversion). |
 | Cursor position | One-based coordinates, relative to active origin/margins when origin mode is enabled. |

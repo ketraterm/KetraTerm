@@ -29,10 +29,7 @@ import io.github.ketraterm.parser.api.TerminalGraphicsOutputParser
 import io.github.ketraterm.parser.api.TerminalOutputParser
 import io.github.ketraterm.parser.api.TerminalOutputParserFactory
 import io.github.ketraterm.parser.api.TerminalParsers
-import io.github.ketraterm.protocol.NotificationLevel
-import io.github.ketraterm.protocol.ShellIntegrationEvent
-import io.github.ketraterm.protocol.TerminalPointerShape
-import io.github.ketraterm.protocol.TerminalProgressState
+import io.github.ketraterm.protocol.*
 import io.github.ketraterm.protocol.keyboard.KittyKeyboardProgressiveFlag
 import io.github.ketraterm.render.api.*
 import io.github.ketraterm.render.cache.TerminalRenderCache
@@ -421,6 +418,18 @@ public class TerminalSession private constructor(
      * automatically feed this state; their host-event wiring remains host-owned.
      */
     public val progress: StateFlow<TerminalProgress> = progressTracker.progress
+
+    /**
+     * Immutable OSC 7501 records from the standard [create] pipeline, newest first,
+     * with application identifiers resolved through each record's ancestors.
+     * Reported titles and messages are untrusted plain text.
+     *
+     * The snapshot is safe to read or collect from any thread. Updates can be
+     * conflated. Prompt start and closure discard idle, working, and blocked
+     * records. Hard reset and progress-permission revocation clear all records.
+     * Completed records remain readable after closure, and the flow stays open.
+     */
+    public val programStatuses: StateFlow<List<TerminalProgramStatus>> = runtime.programStatus.statuses
 
     /**
      * Best-effort foreground executable name, or `null` when unavailable.
@@ -1495,8 +1504,8 @@ public class TerminalSession private constructor(
 
     /**
      * Updates the active host security policy dynamically.
-     * Denying progress clears retained progress before this call returns; changing
-     * title permission does not affect progress. Closed sessions ignore updates.
+     * Denying progress clears retained progress and program status before this
+     * call returns. Closed sessions ignore updates.
      *
      * @param policy new security policy.
      */
@@ -1505,7 +1514,10 @@ public class TerminalSession private constructor(
             synchronized(outboundWriteLock) {
                 if (isSessionClosed()) return
                 hostCommandAdapter?.setHostPolicy(policy)
-                if (policy.progressPolicy == HostControlPolicy.DENY) progressTracker.clear()
+                if (policy.progressPolicy == HostControlPolicy.DENY) {
+                    progressTracker.clear()
+                    runtime.programStatus.clear()
+                }
                 if (mutableState.value == TerminalSessionState.Created && policy.terminalResponsePolicy == HostControlPolicy.DENY) {
                     terminal.clearResponseBytes()
                 }
@@ -2256,6 +2268,7 @@ public class TerminalSession private constructor(
             synchronized(mutationAdmission) {
                 synchronized(mutationLock) {
                     cleanup { parser.endOfInput() }
+                    cleanup { runtime.programStatus.clearTransient() }
                     cleanup { runtime.shellIntegration?.sessionClosed() }
                     cleanup {
                         val request = pendingRenderRequest.get()
@@ -2589,6 +2602,7 @@ public class TerminalSession private constructor(
                 SessionHostEventSink(
                     delegate = hostEvents,
                     shellIntegration = runtime.shellIntegration,
+                    programStatus = runtime.programStatus,
                 )
             val sink =
                 HostCommandAdapter(
@@ -2662,6 +2676,7 @@ private class SessionRuntime(
 ) {
     val mutationLock = Any()
     val renderGeneration = MutableStateFlow(-1L)
+    val programStatus = ProgramStatusTracker()
     val shellCompletion = TerminalShellCompletionChannel(mutationLock)
     val shellIntegration =
         factory?.create(
@@ -2673,7 +2688,10 @@ private class SessionRuntime(
 private class SessionHostEventSink(
     private val delegate: HostEventSink,
     private val shellIntegration: TerminalShellIntegration?,
+    private val programStatus: ProgramStatusTracker,
 ) : HostEventSink {
+    override val supportsProgramStatus: Boolean get() = true
+
     var progressReport: ((TerminalProgressState, Int) -> Unit)? = null
     var resizeConnector: ((Int, Int) -> Unit)? = null
     var clipboardReadRequest: ((TerminalClipboardReadRequest) -> Unit)? = null
@@ -2760,6 +2778,7 @@ private class SessionHostEventSink(
     }
 
     override fun shellIntegrationMarker(event: ShellIntegrationEvent) {
+        if (event.marker == ShellIntegrationMarker.PROMPT_START) programStatus.clearTransient()
         shellIntegration?.observeShellMarker(event)
         delegate.shellIntegrationMarker(event)
     }
@@ -2778,6 +2797,11 @@ private class SessionHostEventSink(
     ) {
         checkNotNull(progressReport).invoke(state, percentage)
         delegate.progressChanged(state, percentage)
+    }
+
+    override fun programStatusUpdated(update: TerminalProgramStatusUpdate) {
+        programStatus.update(update)
+        delegate.programStatusUpdated(update)
     }
 
     override fun terminalClipboardRequest(event: TerminalClipboardAuditEvent) {

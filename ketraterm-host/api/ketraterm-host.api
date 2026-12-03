@@ -1,4 +1,4 @@
-public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketraterm/parser/spi/TerminalAsciiCommandSink, io/github/ketraterm/parser/spi/TerminalProgressCommandSink {
+public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketraterm/parser/spi/TerminalAsciiCommandSink, io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink, io/github/ketraterm/parser/spi/TerminalProgressCommandSink {
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;)V
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;Lio/github/ketraterm/host/HostEventSink;)V
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/HostPolicy;)V
@@ -64,6 +64,7 @@ public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketra
 	public fun pushTitleStack (I)V
 	public fun queryDynamicColor (I)V
 	public fun queryPaletteColor (I)V
+	public fun queryProgramStatusSupport ()V
 	public fun queryStatusString (Ljava/lang/String;)V
 	public fun queryTerminfo (Ljava/lang/String;)V
 	public fun raiseWindow ()V
@@ -143,6 +144,7 @@ public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketra
 	public fun startHyperlink (Ljava/lang/String;Ljava/lang/String;)V
 	public fun tab ()V
 	public fun updatePreviousCluster ([II)V
+	public fun updateProgramStatus (Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate;)V
 	public fun writeAscii ([BII)V
 	public fun writeCluster ([II)V
 	public fun writeCodepoint (I)V
@@ -164,6 +166,7 @@ public abstract interface class io/github/ketraterm/host/HostEventSink {
 	public fun columnModeChanged (II)V
 	public fun currentWorkingDirectoryChanged (Ljava/lang/String;)V
 	public fun deminimizeWindow ()V
+	public fun getSupportsProgramStatus ()Z
 	public fun hyperlinkRegistered (ILjava/lang/String;Ljava/lang/String;)V
 	public fun hyperlinkRemoved (I)V
 	public fun hyperlinksCleared ()V
@@ -172,6 +175,7 @@ public abstract interface class io/github/ketraterm/host/HostEventSink {
 	public fun minimizeWindow ()V
 	public fun moveWindow (II)V
 	public fun paletteChanged (Lio/github/ketraterm/render/api/TerminalColorPalette;)V
+	public fun programStatusUpdated (Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate;)V
 	public fun progressChanged (Lio/github/ketraterm/protocol/TerminalProgressState;I)V
 	public fun raiseWindow ()V
 	public fun resizeForColumnMode (II)V
@@ -194,6 +198,7 @@ public final class io/github/ketraterm/host/HostEventSink$DefaultImpls {
 	public static fun columnModeChanged (Lio/github/ketraterm/host/HostEventSink;II)V
 	public static fun currentWorkingDirectoryChanged (Lio/github/ketraterm/host/HostEventSink;Ljava/lang/String;)V
 	public static fun deminimizeWindow (Lio/github/ketraterm/host/HostEventSink;)V
+	public static fun getSupportsProgramStatus (Lio/github/ketraterm/host/HostEventSink;)Z
 	public static fun hyperlinkRegistered (Lio/github/ketraterm/host/HostEventSink;ILjava/lang/String;Ljava/lang/String;)V
 	public static fun hyperlinkRemoved (Lio/github/ketraterm/host/HostEventSink;I)V
 	public static fun hyperlinksCleared (Lio/github/ketraterm/host/HostEventSink;)V
@@ -201,6 +206,7 @@ public final class io/github/ketraterm/host/HostEventSink$DefaultImpls {
 	public static fun minimizeWindow (Lio/github/ketraterm/host/HostEventSink;)V
 	public static fun moveWindow (Lio/github/ketraterm/host/HostEventSink;II)V
 	public static fun paletteChanged (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/render/api/TerminalColorPalette;)V
+	public static fun programStatusUpdated (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate;)V
 	public static fun progressChanged (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/protocol/TerminalProgressState;I)V
 	public static fun raiseWindow (Lio/github/ketraterm/host/HostEventSink;)V
 	public static fun resizeForColumnMode (Lio/github/ketraterm/host/HostEventSink;II)V

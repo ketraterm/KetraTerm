@@ -17,6 +17,7 @@ package io.github.ketraterm.host
 
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.ShellIntegrationEvent
+import io.github.ketraterm.protocol.TerminalProgramStatusUpdate
 import io.github.ketraterm.protocol.TerminalProgressState
 import io.github.ketraterm.render.api.TerminalColorPalette
 
@@ -190,6 +191,15 @@ public interface HostEventSink {
         state: TerminalProgressState,
         percentage: Int,
     ): Unit = Unit
+
+    /** True when the host retains OSC 7501 status records and handles their lifecycle. */
+    public val supportsProgramStatus: Boolean get() = false
+
+    /**
+     * A validated OSC 7501 update, delivered under the synchronous host event contract.
+     * Hard reset also delivers a root clear, independent of progress permission.
+     */
+    public fun programStatusUpdated(update: TerminalProgramStatusUpdate): Unit = Unit
 
     /**
      * Called when the shell requests a desktop notification.

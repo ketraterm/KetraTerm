@@ -33,6 +33,13 @@ Use terminal search to find text in the visible screen and retained history.
 Copying reconstructs soft-wrapped lines. Hold Shift to use local mouse selection
 when a terminal application has enabled mouse reporting.
 
+The tab indicator and window title show OSC 7501 status for the active pane.
+Hover over the tab for details. Split panes are numbered in left-to-right or
+top-to-bottom order. Completed and failed reports can remain visible after the
+program exits. When the active pane reports live OSC 9;4 progress, its progress
+takes the tab icon and window title while the retained result stays available
+in the tooltip.
+
 Pasting text with line breaks or control characters opens a review dialog.
 Controls appear as escapes in a shortened preview. Choose Paste to submit the
 captured clipboard text, or Cancel to leave the running application untouched.

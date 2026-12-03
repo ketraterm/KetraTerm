@@ -57,6 +57,7 @@ See the [Swing guide](../../ketraterm-ui-swing/README.md) for configuration.
 | Notifications | Terminal-originated desktop notifications through the system tray where supported, subject to terminal-output permissions. |
 | Command-finished alerts | Opt-in desktop alerts for unfocused panes after a configurable minimum command runtime; initially 10 seconds. Requires shell metadata; see the [alert contract](../reference/notifications.md#command-finished-alerts). |
 | Application progress | OSC 9;4 percentage/spinning rings in shell-icon slots, selected-window status and per-window taskbar progress where supported. Enabled independently of title permission, with stale reports cleared after five minutes; see the [contract](../reference/protocol.md#progress-reporting). |
+| Program status | OSC 7501 tab indicators, tooltips, and accessible descriptions for the active pane. Completed status can remain visible with retained output after exit. [Protocol and lifetime](../reference/protocol.md#program-status). |
 
 Foreground-process titles use a Unix process-group lookup or a Windows
 descendant heuristic; they do not identify programs inside SSH or WSL.
