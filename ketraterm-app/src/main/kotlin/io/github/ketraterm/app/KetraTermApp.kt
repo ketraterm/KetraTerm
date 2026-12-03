@@ -15,6 +15,7 @@
  */
 package io.github.ketraterm.app
 
+import io.github.ketraterm.app.config.KetraTermStoragePaths
 import io.github.ketraterm.app.ui.captureCleanupFailure
 import io.github.ketraterm.workspace.TerminalProfileRegistry
 import java.nio.file.Path
@@ -76,13 +77,14 @@ private object KetraTermApp {
                 )
             }
         // Configuration and discovery run on the launcher thread, before entering Swing.
+        val programResume = ProgramResumeStore.open(KetraTermStoragePaths().programResumeDirectory)
         SwingUtilities.invokeLater {
             KetraTermLookAndFeel.install(settings.theme.createPalette())
             val window =
                 io.github.ketraterm.app.ui
-                    .WindowFactory(settings, profileRegistry, availableProfiles)
+                    .WindowFactory(settings, profileRegistry, availableProfiles, programResume)
                     .createWindow()
-            window.openInitialTab(initialProfile)
+            window.openInitialTab(initialProfile, offerResume = args.isEmpty())
             // Resolve fonts while the workspace worker creates the PTY. The pane reuses this snapshot.
             try {
                 settings.current()

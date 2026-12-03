@@ -18,6 +18,7 @@ package io.github.ketraterm.app.ui
 import com.formdev.flatlaf.FlatLaf
 import io.github.ketraterm.app.KetraTermCli
 import io.github.ketraterm.app.KetraTermLookAndFeel
+import io.github.ketraterm.app.ProgramResumeStore
 import io.github.ketraterm.app.appMessages
 import io.github.ketraterm.app.completion.StandaloneCompletionRegistry
 import io.github.ketraterm.app.completion.completionShellCapabilities
@@ -42,6 +43,7 @@ import java.awt.*
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
 import java.beans.PropertyChangeListener
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
@@ -74,9 +76,12 @@ internal class TabManager(
     private val commandFinishedNotifier: (String, String, NotificationLevel) -> Unit = DesktopNotificationManager::showNotification,
     private val focusOwner: () -> Component? = { KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner },
     private val windowProgressPublisher: (TerminalProgress) -> Unit = { publishTaskbarProgress(frame, it) },
+    private val programResume: ProgramResumeStore? = null,
 ) {
     private val owningFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
     private val panes = ArrayList<TerminalPane>(INITIAL_TAB_CAPACITY)
+    private val resumeCaptures = HashMap<String, ProgramResumeStore.Capture>()
+    private val resumingPrograms = HashSet<String>()
     private val pendingCommandFinishedAlerts = ConcurrentHashMap.newKeySet<String>()
     private val statusRefreshPending = AtomicBoolean()
     private var windowProgress: TerminalProgress? = null
@@ -307,6 +312,27 @@ internal class TabManager(
     /** Resolves the configured shell on the workspace startup worker. */
     fun openDefaultTab(): Boolean = startTab(defaultProfileProvider, install = ::installTab)
 
+    fun recoverablePrograms(): List<ProgramResumeStore.SavedProgram> =
+        programResume?.recovery.orEmpty().filterNot { it.id in resumingPrograms }
+
+    fun resumePrograms(programs: List<ProgramResumeStore.SavedProgram>) {
+        val store = programResume ?: return
+        for (program in programs) {
+            if (!resumingPrograms.add(program.id)) continue
+            val accepted =
+                startTab(
+                    profile = {
+                        check(store.claim(program)) { appMessages.text("programResume.unavailable") }
+                        resumeProfile(program)
+                    },
+                    onComplete = { resumingPrograms.remove(program.id) },
+                    resuming = true,
+                    install = ::installTab,
+                )
+            if (!accepted) resumingPrograms.remove(program.id)
+        }
+    }
+
     private fun installTab(
         workspaceTab: TerminalWorkspaceTab,
         onBound: (Throwable?) -> Unit,
@@ -338,12 +364,15 @@ internal class TabManager(
         isCurrent: () -> Boolean = { true },
         beforeStart: ((Throwable?) -> Unit) -> Unit = { complete -> complete(null) },
         onComplete: (Boolean) -> Unit = {},
+        resuming: Boolean = false,
         install: (TerminalWorkspaceTab, (Throwable?) -> Unit) -> Unit,
     ): Boolean {
         check(SwingUtilities.isEventDispatchThread())
         if (shutdownStarted.get()) return false
         val snapshot = settings.config
-        val startupCommand = TerminalStartupCommand.fromText(snapshot.startupCommand)
+        val startupCommand = if (resuming) null else TerminalStartupCommand.fromText(snapshot.startupCommand)
+        val capture = programResume?.capture()
+        var resolvedProfile: TerminalProfile? = null
         val options =
             TerminalWorkspaceOpenOptions.create { draft ->
                 draft.columns = snapshot.columns
@@ -354,10 +383,16 @@ internal class TabManager(
                 draft.hostPolicy = settings.createHostPolicy()
                 draft.showForegroundProcessName = snapshot.showForegroundProcessName
                 draft.modeReportCapabilities = modeReportCapabilities
+                draft.shellIntegrationEnabled = !resuming
+                draft.literalWindowsArguments = resuming
+                if (capture != null) {
+                    draft.programResumeReports = { report ->
+                        capture.report(report, resolvedProfile?.workingDirectory ?: Path.of(System.getProperty("user.home")))
+                    }
+                }
             }
         var publishedTab: TerminalWorkspaceTab? = null
         var installedPane: TerminalPane? = null
-        var resolvedProfile: TerminalProfile? = null
 
         // A removed pane means intentional cancellation, whereas failed installation still needs an error.
         fun startupIsCurrent(): Boolean = isCurrent() && (installedPane?.let { it in panes } ?: true)
@@ -368,7 +403,12 @@ internal class TabManager(
                     val selectedProfile = profile()
                     resolvedProfile = selectedProfile
                     check(!shutdownStarted.get()) { "Terminal startup was cancelled" }
-                    val prepared = cli.prepare(selectedProfile).let { it.copy(startupCommand = it.startupCommand ?: startupCommand) }
+                    val prepared =
+                        if (resuming) {
+                            selectedProfile
+                        } else {
+                            cli.prepare(selectedProfile).let { it.copy(startupCommand = it.startupCommand ?: startupCommand) }
+                        }
                     publishStartingTab = { tab ->
                         val ready = CompletableFuture<Unit>()
 
@@ -419,6 +459,7 @@ internal class TabManager(
                             try {
                                 check(!shutdownStarted.get() && isCurrent()) { "Terminal startup was cancelled" }
                                 publishedTab = tab
+                                if (capture != null) resumeCaptures[tab.id] = capture
                                 install(tab) { bindingFailure ->
                                     try {
                                         if (bindingFailure != null) throw bindingFailure
@@ -455,14 +496,22 @@ internal class TabManager(
                 publishStartingTab = null
                 SwingUtilities.invokeLater {
                     if (shutdownStarted.get() || !startupIsCurrent()) {
+                        if (!shutdownStarted.get()) capture?.retire()
                         result.getOrNull()?.let(::retireUnpublishedTab)
                         onComplete(false)
                         return@invokeLater
                     }
                     val failure = result.exceptionOrNull()
                     if (failure != null) {
+                        capture?.retire()
                         publishedTab?.let { tab -> panes.firstOrNull { it.tab === tab }?.let(::closePane) }
-                        showStartError(resolvedProfile, failure)
+                        val displayFailure =
+                            if (resuming && resolvedProfile != null) {
+                                IllegalStateException(appMessages.text("programResume.launchFailed"))
+                            } else {
+                                failure
+                            }
+                        showStartError(resolvedProfile, displayFailure)
                     }
                     onComplete(failure == null)
                 }
@@ -472,6 +521,7 @@ internal class TabManager(
     }
 
     private fun retireUnpublishedTab(tab: TerminalWorkspaceTab) {
+        resumeCaptures.remove(tab.id)?.retire()
         tab.session.requestClose()
         if (!shutdownStarted.get() && !workspace.closeTabAsync(tab.id, ::reportWorkspaceCleanup)) {
             LOGGER.fine("Terminal cleanup is already queued or the workspace is shutting down")
@@ -507,6 +557,7 @@ internal class TabManager(
         var failure: Throwable? = null
         for (pane in tabPanes) {
             panes.remove(pane)
+            resumeCaptures.remove(pane.tab.id)?.retire()
             pane.tab.session.requestClose()
             failure = captureCleanupFailure(failure, pane::close)
         }
@@ -538,6 +589,7 @@ internal class TabManager(
     /** Detaches views immediately; [onComplete] reports completed workspace cleanup from its worker. */
     fun closeAllTabsWithoutConfirmation(onComplete: (Result<Unit>) -> Unit = ::reportWorkspaceCleanup) {
         if (!shutdownStarted.compareAndSet(false, true)) return
+        programResume?.seal()
         var failure: Throwable? = null
         failure = captureCleanupFailure(failure, bellDispatcher::close)
         failure = captureCleanupFailure(failure, tabBar::closeProgressAnimation)
@@ -575,6 +627,11 @@ internal class TabManager(
                 } catch (failure: Throwable) {
                     LOGGER.log(Level.WARNING, "Terminal workspace shutdown failed", failure)
                 } finally {
+                    try {
+                        programResume?.close()
+                    } catch (failure: Exception) {
+                        LOGGER.log(Level.WARNING, "Final program resume persistence failed during shutdown", failure)
+                    }
                     try {
                         closeCompletionLearningWithinBudget()
                     } catch (failure: Throwable) {
@@ -805,6 +862,7 @@ internal class TabManager(
         }
 
         panes.remove(pane)
+        resumeCaptures.remove(pane.tab.id)?.retire()
         pane.tab.session.requestClose()
         failure = captureCleanupFailure(failure, pane::close)
 
@@ -1246,6 +1304,7 @@ internal class TabManager(
             failure: Throwable?,
         ) {
             SwingUtilities.invokeLater {
+                resumeCaptures.remove(tab.id)?.retire()
                 val pane = panes.firstOrNull { it.tab == tab } ?: return@invokeLater
                 if (failure != null ||
                     exitCode != 0 ||

@@ -88,8 +88,10 @@ public final class io/github/ketraterm/pty/PtyOptions {
 	public final fun getEventListener ()Lio/github/ketraterm/pty/PtyEventListener;
 	public final fun getHostPolicy ()Lio/github/ketraterm/host/HostPolicy;
 	public final fun getInputPolicy ()Lio/github/ketraterm/input/policy/TerminalInputPolicy;
+	public final fun getLiteralWindowsArguments ()Z
 	public final fun getMaxHistory ()I
 	public final fun getModeReportCapabilities ()I
+	public final fun getProgramResumeReports ()Lkotlin/jvm/functions/Function1;
 	public final fun getReadBufferSize ()I
 	public final fun getReaderThreadName ()Ljava/lang/String;
 	public final fun getRows ()I
@@ -110,8 +112,10 @@ public final class io/github/ketraterm/pty/PtyOptions$Builder {
 	public final fun getEventListener ()Lio/github/ketraterm/pty/PtyEventListener;
 	public final fun getHostPolicy ()Lio/github/ketraterm/host/HostPolicy;
 	public final fun getInputPolicy ()Lio/github/ketraterm/input/policy/TerminalInputPolicy;
+	public final fun getLiteralWindowsArguments ()Z
 	public final fun getMaxHistory ()I
 	public final fun getModeReportCapabilities ()I
+	public final fun getProgramResumeReports ()Lkotlin/jvm/functions/Function1;
 	public final fun getReadBufferSize ()I
 	public final fun getReaderThreadName ()Ljava/lang/String;
 	public final fun getRows ()I
@@ -126,8 +130,10 @@ public final class io/github/ketraterm/pty/PtyOptions$Builder {
 	public final fun setEventListener (Lio/github/ketraterm/pty/PtyEventListener;)V
 	public final fun setHostPolicy (Lio/github/ketraterm/host/HostPolicy;)V
 	public final fun setInputPolicy (Lio/github/ketraterm/input/policy/TerminalInputPolicy;)V
+	public final fun setLiteralWindowsArguments (Z)V
 	public final fun setMaxHistory (I)V
 	public final fun setModeReportCapabilities (I)V
+	public final fun setProgramResumeReports (Lkotlin/jvm/functions/Function1;)V
 	public final fun setReadBufferSize (I)V
 	public final fun setReaderThreadName (Ljava/lang/String;)V
 	public final fun setRows (I)V

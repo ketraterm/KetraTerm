@@ -1,4 +1,4 @@
-public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketraterm/parser/spi/TerminalAsciiCommandSink, io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink, io/github/ketraterm/parser/spi/TerminalProgressCommandSink {
+public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketraterm/parser/spi/TerminalAsciiCommandSink, io/github/ketraterm/parser/spi/TerminalProgramResumeCommandSink, io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink, io/github/ketraterm/parser/spi/TerminalProgressCommandSink {
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;)V
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;Lio/github/ketraterm/host/HostEventSink;)V
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/HostPolicy;)V
@@ -45,6 +45,7 @@ public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketra
 	public fun getGraphicsTransferGeneration ()J
 	public final fun getIconTitle ()Ljava/lang/String;
 	public final fun getPointerShape ()Lio/github/ketraterm/protocol/TerminalPointerShape;
+	public fun getProgramResumeCapture ()Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;
 	public final fun getWindowTitle ()Ljava/lang/String;
 	public final fun hyperlinkUri (I)Ljava/lang/String;
 	public fun insertCharacters (I)V
@@ -166,6 +167,7 @@ public abstract interface class io/github/ketraterm/host/HostEventSink {
 	public fun columnModeChanged (II)V
 	public fun currentWorkingDirectoryChanged (Ljava/lang/String;)V
 	public fun deminimizeWindow ()V
+	public fun getProgramResumeCapture ()Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;
 	public fun getSupportsProgramStatus ()Z
 	public fun hyperlinkRegistered (ILjava/lang/String;Ljava/lang/String;)V
 	public fun hyperlinkRemoved (I)V
@@ -198,6 +200,7 @@ public final class io/github/ketraterm/host/HostEventSink$DefaultImpls {
 	public static fun columnModeChanged (Lio/github/ketraterm/host/HostEventSink;II)V
 	public static fun currentWorkingDirectoryChanged (Lio/github/ketraterm/host/HostEventSink;Ljava/lang/String;)V
 	public static fun deminimizeWindow (Lio/github/ketraterm/host/HostEventSink;)V
+	public static fun getProgramResumeCapture (Lio/github/ketraterm/host/HostEventSink;)Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;
 	public static fun getSupportsProgramStatus (Lio/github/ketraterm/host/HostEventSink;)Z
 	public static fun hyperlinkRegistered (Lio/github/ketraterm/host/HostEventSink;ILjava/lang/String;Ljava/lang/String;)V
 	public static fun hyperlinkRemoved (Lio/github/ketraterm/host/HostEventSink;I)V

@@ -14,6 +14,7 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 ### Improvements
 
 - Show the active pane's OSC 7501 program status in tabs and the window title.
+- Review and resume programs that registered OSC 7577 commands from an in-window recovery panel.
 - Add Midnight Ink, Ember, Graphite, and Parchment under **Appearance**.
   Parchment pairs a light terminal palette with light window and settings controls.
 - Improve ANSI text contrast in the existing themes, including muted text

@@ -334,6 +334,15 @@ public final class io/github/ketraterm/protocol/TerminalProgramBlockingKind : ja
 	public static fun values ()[Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
 }
 
+public final class io/github/ketraterm/protocol/TerminalProgramResumeReport {
+	public fun <init> (JJLjava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (JJLjava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getArguments ()Ljava/util/List;
+	public final fun getOwnerPid ()J
+	public final fun getTimeSeconds ()J
+	public final fun getWorkingDirectory ()Ljava/lang/String;
+}
+
 public final class io/github/ketraterm/protocol/TerminalProgramState : java/lang/Enum {
 	public static final field BLOCKED Lio/github/ketraterm/protocol/TerminalProgramState;
 	public static final field DONE Lio/github/ketraterm/protocol/TerminalProgramState;

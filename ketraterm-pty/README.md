@@ -65,6 +65,11 @@ complete child environment; missing variables are not added afterward.
 Configure `inputPolicy` for encoding choices; product key bindings belong in
 the consuming UI.
 
+Set `programResumeReports` to receive authenticated local OSC 7577 records.
+The PTY session factory sets a fresh token for each participating child. Keep
+the callback short and hand persistence and launch decisions to the host.
+See [Program Resume](../docs/reference/protocol.md#program-resume).
+
 ## Host events
 
 `PtyEventListener` receives titles, bells, palette changes, and host requests.

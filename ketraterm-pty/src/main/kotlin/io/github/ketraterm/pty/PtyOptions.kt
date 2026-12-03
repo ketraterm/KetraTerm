@@ -21,6 +21,7 @@ import io.github.ketraterm.input.policy.PasteLineEndingPolicy
 import io.github.ketraterm.input.policy.TerminalInputPolicy
 import io.github.ketraterm.protocol.TerminalCapabilityIdentity
 import io.github.ketraterm.protocol.TerminalHostModeCapability
+import io.github.ketraterm.protocol.TerminalProgramResumeReport
 import io.github.ketraterm.session.TerminalShellIntegrationFactory
 import io.github.ketraterm.session.TerminalStartupCommand
 import java.nio.file.Path
@@ -82,6 +83,13 @@ public class PtyOptions private constructor(
     public val watcherThreadName: String = builder.watcherThreadName
     public val eventListener: PtyEventListener = builder.eventListener
     public val hostPolicy: HostPolicy = builder.hostPolicy
+
+    /** Receives authenticated program resume records synchronously on the PTY output path. */
+    public val programResumeReports: ((TerminalProgramResumeReport) -> Unit)? = builder.programResumeReports
+
+    /** Uses Windows C runtime argument encoding for a directly launched native executable. */
+    public val literalWindowsArguments: Boolean = builder.literalWindowsArguments
+
     public val startupCommand: TerminalStartupCommand? = builder.startupCommand
     public val modeReportCapabilities: Int = builder.modeReportCapabilities
     public val shellIntegration: TerminalShellIntegrationFactory? = builder.shellIntegration
@@ -138,6 +146,12 @@ public class PtyOptions private constructor(
         /** Draft value for [PtyOptions.hostPolicy]; validated when [build] is called. */
         public var hostPolicy: HostPolicy = source?.hostPolicy ?: HostPolicy()
 
+        /** Draft value for [PtyOptions.programResumeReports]. Null disables resume capture. */
+        public var programResumeReports: ((TerminalProgramResumeReport) -> Unit)? = source?.programResumeReports
+
+        /** Draft value for [PtyOptions.literalWindowsArguments]. */
+        public var literalWindowsArguments: Boolean = source?.literalWindowsArguments ?: false
+
         /** Draft value for [PtyOptions.startupCommand]; validated when [build] is called. */
         public var startupCommand: TerminalStartupCommand? = source?.startupCommand
 
@@ -156,6 +170,8 @@ public class PtyOptions private constructor(
             other is PtyOptions &&
             command == other.command &&
             environment == other.environment &&
+            programResumeReports == other.programResumeReports &&
+            literalWindowsArguments == other.literalWindowsArguments &&
             workingDirectory == other.workingDirectory &&
             columns == other.columns &&
             rows == other.rows &&
@@ -175,6 +191,8 @@ public class PtyOptions private constructor(
         var result = 1
         result = 31 * result + command.hashCode()
         result = 31 * result + environment.hashCode()
+        result = 31 * result + programResumeReports.hashCode()
+        result = 31 * result + literalWindowsArguments.hashCode()
         result = 31 * result + workingDirectory.hashCode()
         result = 31 * result + columns.hashCode()
         result = 31 * result + rows.hashCode()

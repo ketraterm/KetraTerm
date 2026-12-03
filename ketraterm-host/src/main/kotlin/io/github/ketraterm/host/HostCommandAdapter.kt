@@ -20,7 +20,9 @@ import io.github.ketraterm.core.api.TerminalInputState
 import io.github.ketraterm.core.api.TerminalModeBits
 import io.github.ketraterm.core.model.CellColor
 import io.github.ketraterm.core.model.UnderlineStyle
+import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
 import io.github.ketraterm.parser.spi.TerminalAsciiCommandSink
+import io.github.ketraterm.parser.spi.TerminalProgramResumeCommandSink
 import io.github.ketraterm.parser.spi.TerminalProgramStatusCommandSink
 import io.github.ketraterm.parser.spi.TerminalProgressCommandSink
 import io.github.ketraterm.protocol.*
@@ -74,7 +76,10 @@ public class HostCommandAdapter
         @Volatile private var defaultBackarrowSendsBackspace: Boolean = false,
     ) : TerminalAsciiCommandSink,
         TerminalProgressCommandSink,
-        TerminalProgramStatusCommandSink {
+        TerminalProgramStatusCommandSink,
+        TerminalProgramResumeCommandSink {
+        override val programResumeCapture: TerminalProgramResumeCapture? get() = hostEvents.programResumeCapture
+
         /** Core upload-invalidation token, read under the terminal's usual caller serialization. */
         override val graphicsTransferGeneration: Long get() = terminal.graphicsTransferGeneration
 

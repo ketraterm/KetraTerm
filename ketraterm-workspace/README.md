@@ -185,6 +185,13 @@ read failures are audited by the session without clipboard details; they are not
 sent to `listenerFailed`. See the [session clipboard contract](../ketraterm-session/README.md)
 for reply and cancellation behavior.
 
+### Program resume
+
+Set `TerminalWorkspaceOpenOptions.programResumeReports` when opening a local
+pane to receive authenticated OSC 7577 reports. Supply a separate callback
+for each pane. The product owns retention and relaunch policy.
+See [Program Resume](../docs/reference/protocol.md#program-resume).
+
 ## Sub-Documentation
 
 - [Shell discovery and startup hooks](../docs/features/shells.md)

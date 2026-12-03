@@ -209,7 +209,7 @@ internal class ActionEngine(
                         putOscControlByte(state, byteValue)
                         // A strict OSC terminator requires ESC and backslash to be adjacent.
                         state.fsmState =
-                            if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND) AnsiState.OSC_STRING else nextState
+                            if (ControlStringPolicy.isStrictOsc(state.payloadCode)) AnsiState.OSC_STRING else nextState
                     }
                 }
             }
@@ -374,7 +374,7 @@ internal class ActionEngine(
             val builtInLimit = ControlStringPolicy.oscLimit(state.payloadCode)
             val custom = builtInLimit == 0 && state.payloadCode >= 0 && customOscHandler != null
             selectPayloadLimit(state, if (custom) customOscPayloadLimitBytes else builtInLimit, allowGrowth = custom)
-            if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND && state.oscHeaderContainsIgnoredByte) {
+            if (ControlStringPolicy.isStrictOsc(state.payloadCode) && state.oscHeaderContainsIgnoredByte) {
                 state.discardOverflowedPayload()
             }
         } else if (state.payloadCode == 52) {
@@ -388,7 +388,7 @@ internal class ActionEngine(
         state: ParserState,
         byteValue: Int,
     ) {
-        if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND) {
+        if (ControlStringPolicy.isStrictOsc(state.payloadCode)) {
             putPayloadByte(state, byteValue)
         } else if (!state.payloadHeaderComplete) {
             state.oscHeaderContainsIgnoredByte = true
@@ -401,8 +401,8 @@ internal class ActionEngine(
         terminatorBytes: Int,
     ) {
         try {
-            if (state.payloadCode == ControlStringPolicy.PROGRAM_STATUS_COMMAND &&
-                state.payloadLength > ControlStringPolicy.MAX_PROGRAM_STATUS_WIRE_BYTES - 2 - terminatorBytes
+            if (ControlStringPolicy.isStrictOsc(state.payloadCode) &&
+                state.payloadLength > ControlStringPolicy.MAX_STRICT_OSC_WIRE_BYTES - 2 - terminatorBytes
             ) {
                 return
             }

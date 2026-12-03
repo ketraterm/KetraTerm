@@ -2691,6 +2691,7 @@ private class SessionHostEventSink(
     private val programStatus: ProgramStatusTracker,
 ) : HostEventSink {
     override val supportsProgramStatus: Boolean get() = true
+    override val programResumeCapture get() = delegate.programResumeCapture
 
     var progressReport: ((TerminalProgressState, Int) -> Unit)? = null
     var resizeConnector: ((Int, Int) -> Unit)? = null

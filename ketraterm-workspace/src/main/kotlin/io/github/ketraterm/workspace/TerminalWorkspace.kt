@@ -21,10 +21,7 @@ import io.github.ketraterm.host.TerminalClipboardPromptEvent
 import io.github.ketraterm.host.TerminalClipboardReadRequest
 import io.github.ketraterm.host.TerminalClipboardWriteEvent
 import io.github.ketraterm.input.policy.PasteControlPolicy
-import io.github.ketraterm.protocol.NotificationLevel
-import io.github.ketraterm.protocol.ShellIntegrationEvent
-import io.github.ketraterm.protocol.TerminalHostModeCapability
-import io.github.ketraterm.protocol.TerminalProgramStatus
+import io.github.ketraterm.protocol.*
 import io.github.ketraterm.pty.PtyEventListener
 import io.github.ketraterm.pty.PtyOptions
 import io.github.ketraterm.pty.TerminalSessions
@@ -649,6 +646,8 @@ private object LocalPtyWorkspaceSessionFactory : TerminalWorkspaceSessionFactory
                                 .copy(pasteControlPolicy = options.pasteControlPolicy)
                         draft.maxHistory = options.maxHistory
                         draft.eventListener = eventListener
+                        draft.programResumeReports = options.programResumeReports
+                        draft.literalWindowsArguments = options.literalWindowsArguments
                         draft.hostPolicy = options.hostPolicy
                         draft.startupCommand = launchProfile.startupCommand
                         draft.modeReportCapabilities = options.modeReportCapabilities
@@ -704,6 +703,13 @@ public class TerminalWorkspaceOpenOptions private constructor(
     public val treatAmbiguousAsWide: Boolean = builder.treatAmbiguousAsWide
     public val maxHistory: Int = builder.maxHistory
     public val pasteControlPolicy: PasteControlPolicy = builder.pasteControlPolicy
+
+    /** Receives authenticated OSC 7577 reports from the session being opened. */
+    public val programResumeReports: ((TerminalProgramResumeReport) -> Unit)? = builder.programResumeReports
+
+    /** Encodes arguments literally for Windows native executables. */
+    public val literalWindowsArguments: Boolean = builder.literalWindowsArguments
+
     public val shellIntegrationEnabled: Boolean = builder.shellIntegrationEnabled
     public val hostPolicy: HostPolicy = builder.hostPolicy
     public val showForegroundProcessName: Boolean = builder.showForegroundProcessName
@@ -738,6 +744,12 @@ public class TerminalWorkspaceOpenOptions private constructor(
         /** Draft value for [TerminalWorkspaceOpenOptions.pasteControlPolicy]; validated when [build] is called. */
         public var pasteControlPolicy: PasteControlPolicy = source?.pasteControlPolicy ?: PasteControlPolicy.PRESERVE
 
+        /** Draft value for [TerminalWorkspaceOpenOptions.programResumeReports]. */
+        public var programResumeReports: ((TerminalProgramResumeReport) -> Unit)? = source?.programResumeReports
+
+        /** Draft value for [TerminalWorkspaceOpenOptions.literalWindowsArguments]. */
+        public var literalWindowsArguments: Boolean = source?.literalWindowsArguments ?: false
+
         /** Draft value for [TerminalWorkspaceOpenOptions.shellIntegrationEnabled]; validated when [build] is called. */
         public var shellIntegrationEnabled: Boolean = source?.shellIntegrationEnabled ?: true
 
@@ -763,6 +775,8 @@ public class TerminalWorkspaceOpenOptions private constructor(
             maxHistory == other.maxHistory &&
             pasteControlPolicy == other.pasteControlPolicy &&
             shellIntegrationEnabled == other.shellIntegrationEnabled &&
+            programResumeReports == other.programResumeReports &&
+            literalWindowsArguments == other.literalWindowsArguments &&
             hostPolicy == other.hostPolicy &&
             showForegroundProcessName == other.showForegroundProcessName &&
             modeReportCapabilities == other.modeReportCapabilities
@@ -775,6 +789,8 @@ public class TerminalWorkspaceOpenOptions private constructor(
         result = 31 * result + maxHistory.hashCode()
         result = 31 * result + pasteControlPolicy.hashCode()
         result = 31 * result + shellIntegrationEnabled.hashCode()
+        result = 31 * result + programResumeReports.hashCode()
+        result = 31 * result + literalWindowsArguments.hashCode()
         result = 31 * result + hostPolicy.hashCode()
         result = 31 * result + showForegroundProcessName.hashCode()
         result = 31 * result + modeReportCapabilities.hashCode()

@@ -15,6 +15,7 @@
  */
 package io.github.ketraterm.host
 
+import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.ShellIntegrationEvent
 import io.github.ketraterm.protocol.TerminalProgramStatusUpdate
@@ -37,6 +38,9 @@ import io.github.ketraterm.render.api.TerminalColorPalette
  * No initial state replay or per-frame delivery is performed.
  */
 public interface HostEventSink {
+    /** Optional authenticated OSC 7577 receiver associated with the local process environment. */
+    public val programResumeCapture: TerminalProgramResumeCapture? get() = null
+
     /**
      * Called after the effective palette changes through OSC, host theme update,
      * or hard reset. [palette] is the immutable core-owned value and may be retained.

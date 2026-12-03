@@ -188,6 +188,26 @@ Decoded titles and messages must be valid UTF-8 without C0, DEL, or C1 controls.
 Hosts must present report text as plain text. The standalone app strips
 invisible formatting controls from status tooltips and accessible descriptions.
 
+## Program resume
+
+[OSC 7577 Program Resume](https://www.superlogical.com/rex/docs/build/program-resume)
+reports an argument vector and optional working directory for a local program.
+Embedded PTY hosts opt in with `PtyOptions.programResumeReports`. The workspace
+exposes the same option when opening a local tab. Each enabled PTY gets a fresh
+`OSC7577_TOKEN` in its child environment.
+
+The parser authenticates the exact report bytes before interpreting fields.
+Reports outside the 60-second timestamp window or older than the last update
+for an owner are ignored. An authenticated clear or rejected command retires
+that owner's record. Each report may carry up to 64 arguments. OSC 7577
+produces no terminal reply.
+
+The standalone records the latest accepted command for each pane in private
+local storage. Closing a pane or ending its owning process retires the record.
+Quitting the application preserves live records for the next launch. Users
+choose which commands to resume. Each new PTY starts the approved executable
+directly with its saved arguments and working directory.
+
 ## Payload limits
 
 OSC/DCS limits count collected bytes, including family headers/separators and
@@ -201,6 +221,7 @@ separate header and payload budgets.
 | Pointer shape 22 | 32 bytes. |
 | Color stack 30001/30101 | 6 bytes, including the command number and optional empty semicolon. |
 | Program status 7501 | 4,096 wire bytes including the introducer, terminator, and control bytes. Encoded title and message limits are 256 and 2,732 bytes, with decoded limits of 192 and 2,048 bytes. |
+| Program resume 7577 | 4,096 wire bytes including the introducer, terminator, and control bytes. |
 | DECRQSS | 64 bytes. |
 | XTGETTCAP | 4,096 bytes. |
 | Custom OSC | 4,096 bytes by default; configurable full-envelope limit, with a separate 4,096-byte header limit. |

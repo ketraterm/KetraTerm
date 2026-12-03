@@ -18,6 +18,7 @@ package io.github.ketraterm.parser.ansi.osc
 import io.github.ketraterm.parser.ansi.ControlStringPolicy
 import io.github.ketraterm.parser.api.TerminalCustomOscHandler
 import io.github.ketraterm.parser.spi.TerminalCommandSink
+import io.github.ketraterm.parser.spi.TerminalProgramResumeCommandSink
 import io.github.ketraterm.parser.spi.TerminalProgramStatusCommandSink
 import io.github.ketraterm.parser.spi.TerminalProgressCommandSink
 import io.github.ketraterm.parser.utf8.Utf8DecodeResult
@@ -152,6 +153,8 @@ internal class OscDispatcher {
             133 -> dispatchShellIntegrationMarker(sink, payload, length, commandEnd + 1)
             ControlStringPolicy.PROGRAM_STATUS_COMMAND ->
                 if (sink is TerminalProgramStatusCommandSink) programStatus.dispatch(sink, payload, dataStart, length)
+            ControlStringPolicy.PROGRAM_RESUME_COMMAND ->
+                (sink as? TerminalProgramResumeCommandSink)?.programResumeCapture?.accept(payload, dataStart, length - dataStart)
             777 -> {
                 val payloadStr = decodePayload(payload, commandEnd + 1, length)
                 if (payloadStr.startsWith("notify;")) {
