@@ -29,6 +29,8 @@ fun sha256(file: File): String =
 
 val metadataMode = providers.gradleProperty("metadataMode").get()
 require(metadataMode in setOf("gradle", "pom"))
+val consumerJavaVersion = providers.gradleProperty("consumerJavaVersion").map(String::toInt).getOrElse(25)
+val kotlinCompilerVersion = providers.gradleProperty("kotlinVersion").get()
 val runtimeKotlinVersion = providers.gradleProperty("runtimeKotlinVersion")
 val runtimeName = runtimeKotlinVersion.getOrElse("current")
 allprojects {
@@ -109,8 +111,8 @@ val verifyBom =
 subprojects {
     val consumerName = name
     apply(plugin = "org.jetbrains.kotlin.jvm")
-    layout.buildDirectory.set(layout.projectDirectory.dir("build/$metadataMode/${providers.gradleProperty("kotlinVersion").get()}"))
-    extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> { jvmToolchain(25) }
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/$metadataMode/$kotlinCompilerVersion/java-$consumerJavaVersion"))
+    extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> { jvmToolchain(consumerJavaVersion) }
     // The only library dependency: missing exports must not be repaired by the fixture.
     val libraryName =
         when (name) {
@@ -139,7 +141,7 @@ subprojects {
             if (project.name in setOf("ui-swing", "ui-swing-host")) systemProperty("java.awt.headless", "true")
             javaLauncher.set(
                 project.extensions.getByType<JavaToolchainService>().launcherFor {
-                    languageVersion.set(JavaLanguageVersion.of(25))
+                    languageVersion.set(JavaLanguageVersion.of(consumerJavaVersion))
                 },
             )
         }
@@ -154,7 +156,7 @@ subprojects {
                 jvmArgs("--add-modules=jdk.jdeps")
                 javaLauncher.set(
                     project.extensions.getByType<JavaToolchainService>().launcherFor {
-                        languageVersion.set(JavaLanguageVersion.of(25))
+                        languageVersion.set(JavaLanguageVersion.of(consumerJavaVersion))
                     },
                 )
             }
@@ -208,10 +210,9 @@ subprojects {
     require(baselineBasis != "published-release" || baselineRepository.get() == "https://repo.maven.apache.org/maven2/") {
         "Published-release baselines must resolve from Maven Central"
     }
-    val baselineKotlinVersion = providers.gradleProperty("kotlinVersion")
     val baselineCompiler =
         extensions.getByType<JavaToolchainService>().compilerFor {
-            languageVersion.set(JavaLanguageVersion.of(25))
+            languageVersion.set(JavaLanguageVersion.of(consumerJavaVersion))
         }
     tasks.register("recordCompiledClientBaseline") {
         dependsOn(baselineJar)
@@ -232,8 +233,8 @@ subprojects {
                     if (baselineBasis == "published-release") appendLine("repository=${baselineRepository.get()}")
                     appendLine("baseRevision=${baselineRevision.get()}")
                     appendLine("libraryVersion=${baselineLibraryVersion.get()}")
-                    appendLine("kotlinVersion=${baselineKotlinVersion.get()}")
-                    appendLine("jvmTarget=25")
+                    appendLine("kotlinVersion=$kotlinCompilerVersion")
+                    appendLine("jvmTarget=$consumerJavaVersion")
                     appendLine("jdkVersion=${compiler.metadata.javaRuntimeVersion}")
                     appendLine("jdkVendor=${compiler.metadata.vendor}")
                     appendLine("clientSha256=${sha256(jar)}")
@@ -278,6 +279,10 @@ val verifyPublicationBoundary =
                         .get()
                         .incoming.resolutionResult.allComponents
                         .mapNotNull { it.id as? ModuleComponentIdentifier }
+                val stdlib = modules.single { it.group == "org.jetbrains.kotlin" && it.module == "kotlin-stdlib" }
+                check(stdlib.version == kotlinCompilerVersion) {
+                    "$consumer resolved Kotlin stdlib ${stdlib.version} with Kotlin compiler $kotlinCompilerVersion"
+                }
                 for (module in modules) {
                     if (module.group == "io.github.ketraterm") {
                         check(module.module !in productArtifacts) { "$consumer pulled product artifact $module" }

@@ -254,9 +254,32 @@ internal class StandaloneSuggestionFixture private constructor(
             withTimeout(15.seconds) { session.state.first { it is TerminalSessionState.Closed } }
         } catch (failure: TimeoutCancellationException) {
             val state = session.shellIntegrationState
+            val ptyThreads =
+                Thread
+                    .getAllStackTraces()
+                    .entries
+                    .filter { (thread, _) -> thread.name.startsWith("terminal-pty-") || thread.name.startsWith("WinConPtyProcess") }
+                    .joinToString("\n") { (thread, stack) ->
+                        val name = if (thread.name.startsWith("WinConPtyProcess")) "WinConPtyProcess WaitFor" else thread.name
+                        "$name (${thread.state})\n${stack.joinToString("\n") { "    at $it" }}"
+                    }
+            val descendants =
+                ProcessHandle.current().descendants().use { processes ->
+                    processes.toList().joinToString { process ->
+                        val executable =
+                            process
+                                .info()
+                                .command()
+                                .orElse("")
+                                .substringAfterLast('\\')
+                                .substringAfterLast('/')
+                        "$executable (${process.pid()}, parent ${process.parent().orElse(null)?.pid()})"
+                    }
+                }
             throw AssertionError(
                 "Session did not close after 'exit'; latest=${state.commandMetadata(state.latestCommandRecordId())}; " +
-                    "projection=${session.activeShellCommandLine()}, session=${session.state.value}\n${screenText()}",
+                    "projection=${session.activeShellCommandLine()}, session=${session.state.value}\n" +
+                    "Child processes: $descendants\n$ptyThreads\n${screenText()}",
                 failure,
             )
         }

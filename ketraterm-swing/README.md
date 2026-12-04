@@ -3,7 +3,8 @@
 `ketraterm-swing` is the dependency entry point for embedding a terminal in a
 Swing application. It exports the reusable `SwingTerminal` component and the
 headless session pipeline through dependency metadata; it contains no runtime
-code of its own. The libraries require Java 25.
+code of its own. The libraries require Java 21 or newer. See
+[library compatibility](../docs/library/compatibility.md) for Kotlin requirements.
 
 ## Installation
 

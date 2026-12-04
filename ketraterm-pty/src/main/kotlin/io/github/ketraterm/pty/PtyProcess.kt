@@ -22,6 +22,7 @@ import com.pty4j.windows.conpty.WinConPtyProcess
 import com.sun.jna.Platform
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
 import com.pty4j.PtyProcess as Pty4jNativeProcess
 
 internal interface PtyProcess {
@@ -30,6 +31,12 @@ internal interface PtyProcess {
 
     /** Destruction owns stream cleanup; the reader must discard stdout until the backend closes it. */
     val requiresOutputDrainOnClose: Boolean get() = false
+
+    fun readOutput(buffer: ByteArray): Int = input.read(buffer)
+
+    fun releaseOutputReader() = Unit
+
+    fun awaitOutputDrain(drained: CountDownLatch) = drained.await()
 
     fun foregroundProcessName(): String? = null
 
@@ -108,6 +115,7 @@ internal class Pty4jProcess(
     private val process: Pty4jNativeProcess,
 ) : PtyProcess {
     private val foregroundProcessDetector by lazy { PtyForegroundProcessDetector(process) }
+    private val readCancellation = (process as? WinConPtyProcess)?.let { ConPtyReadCancellation(it.inputStream) }
 
     override fun foregroundProcessName(): String? = foregroundProcessDetector.readName()
 
@@ -121,7 +129,21 @@ internal class Pty4jProcess(
 
     // Pty4J closes ConPTY's output pipe after closing the pseudoconsole. Closing it
     // concurrently with ReadFile can block, while stopping reads can stall console shutdown.
-    override val requiresOutputDrainOnClose: Boolean = process is WinConPtyProcess
+    override val requiresOutputDrainOnClose: Boolean get() = readCancellation != null
+
+    override fun readOutput(buffer: ByteArray): Int = readCancellation?.read(buffer) ?: input.read(buffer)
+
+    override fun releaseOutputReader() {
+        readCancellation?.releaseReader()
+    }
+
+    override fun awaitOutputDrain(drained: CountDownLatch) {
+        if (readCancellation != null) {
+            readCancellation.awaitOutputDrain(drained)
+        } else {
+            drained.await()
+        }
+    }
 
     override fun isAlive(): Boolean = process.isAlive
 

@@ -1,7 +1,8 @@
 # Using KetraTerm
 
 KetraTerm runs your local shells in tabs and split panes. Platform packages
-include a Java runtime; the Java-preinstalled archive requires Java 25.
+include JetBrains Runtime 25. The Java-preinstalled archive requires Java 21
+or newer.
 
 ## Shells and sessions
 

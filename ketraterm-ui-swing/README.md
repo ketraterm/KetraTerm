@@ -3,7 +3,7 @@
 `SwingTerminal` is a reusable Swing `JComponent` for a `TerminalSession`. It paints
 terminal frames and routes user input through the session. The host supplies the
 connection, session lifetime, and optional clipboard, font, hyperlink, and action
-services. This module requires JVM 25 and has no PTY or IntelliJ dependency.
+services. This module requires Java 21 or newer and has no PTY or IntelliJ dependency.
 
 ## How to Use
 

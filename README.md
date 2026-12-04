@@ -5,9 +5,9 @@ headless hosts. It provides streaming terminal parsing, grid and scrollback
 storage, input encoding, session management, and a reusable Swing component.
 Local PTY hosting, shell integration, and command completion are optional.
 
-The libraries target Java 25. Kotlin consumers need Kotlin 2.4 or newer; Java
-consumers can use the same public APIs. See [library compatibility](docs/library/compatibility.md)
-for the supported compiler, runtime, and publication contracts.
+The libraries run on Java 21 or newer. Kotlin consumers need Kotlin 2.3.20 or
+newer. Java consumers can use the same public APIs. See
+[library compatibility](docs/library/compatibility.md) for the full contracts.
 
 ## Features
 

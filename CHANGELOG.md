@@ -13,6 +13,7 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 
 ### Improvements
 
+- Support Java 21 and Kotlin 2.3.20 as the minimum versions for library consumers.
 - Accept authenticated OSC 7577 program resume reports in opted-in local PTYs.
 - Expose OSC 7501 program status through retained session records and workspace
   observation, with capability discovery and host policy controls.
@@ -22,6 +23,9 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
   used for muted text in shells and TUIs.
 
 ### Fixed
+
+- Complete Windows ConPTY shutdown when a pending output read holds up pipe
+  closure after the child exits.
 
 - Preserve modifiers on Enter, Tab, and Backspace in Kitty disambiguation mode.
   Unmodified presses and repeats use their legacy bytes unless the application

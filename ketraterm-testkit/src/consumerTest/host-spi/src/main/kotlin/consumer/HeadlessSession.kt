@@ -33,7 +33,8 @@ internal fun verifyHeadlessDependencies() {
     val classpath = System.getProperty("java.class.path")
     val jars = classpath.split(File.pathSeparator).filter { it.endsWith(".jar") }
     check(jars.isNotEmpty())
-    val args = listOf("--multi-release", "25", "--recursive", "-s", "--class-path", classpath) + jars
+    val javaVersion = Runtime.version().feature().toString()
+    val args = listOf("--multi-release", javaVersion, "--recursive", "-s", "--class-path", classpath) + jars
     val jdeps = ToolProvider.findFirst("jdeps").orElseThrow()
     val status = PrintWriter(output).use { jdeps.run(it, it, *args.toTypedArray()) }
     check(status == 0) { "Headless dependency analysis failed:\n$output" }

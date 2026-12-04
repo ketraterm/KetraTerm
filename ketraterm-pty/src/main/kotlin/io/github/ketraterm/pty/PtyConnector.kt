@@ -220,7 +220,7 @@ public class PtyConnector internal constructor(
 
         try {
             while (!localCloseRequested.get()) {
-                val read = process.input.read(buffer)
+                val read = process.readOutput(buffer)
                 if (read < 0) break
                 if (read == 0) continue
 
@@ -257,7 +257,7 @@ public class PtyConnector internal constructor(
                     // ConPTY owns pipe closure. Keep its shutdown output moving without
                     // delivering it to the closed session or racing a native handle close.
                     try {
-                        while (process.input.read(buffer) >= 0) {
+                        while (process.readOutput(buffer) >= 0) {
                             // Discard output until the backend closes the pipe.
                         }
                     } catch (_: IOException) {
@@ -269,7 +269,11 @@ public class PtyConnector internal constructor(
                     }
                 }
             } finally {
-                outputDrained.countDown()
+                try {
+                    process.releaseOutputReader()
+                } finally {
+                    outputDrained.countDown()
+                }
             }
         }
     }
@@ -277,7 +281,7 @@ public class PtyConnector internal constructor(
     private fun watchProcessExit() {
         try {
             val code = process.waitFor()
-            outputDrained.await()
+            process.awaitOutputDrain(outputDrained)
             if (!localCloseRequested.get()) {
                 try {
                     notifyClosed(code)

@@ -26,6 +26,10 @@ completed byte callbacks before `onClosed(exitCode)`. Reader EOF alone does not
 report closure while the process is still running. `PtyConnector.waitFor()`
 waits only for process exit; it is not an output-drain boundary.
 
+After ConPTY process exit, the watcher can cancel a pending Windows pipe read
+that blocks Pty4J's handle close. The reader retries a cancelled operation and
+still waits for backend EOF before the watcher reports closure.
+
 Daemon workers do not keep the JVM alive. Hosts must still close their sessions
 to release native resources.
 

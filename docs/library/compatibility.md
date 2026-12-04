@@ -28,11 +28,14 @@ bridges that already-compiled callers can reference. App, testkit, benchmarks,
 and IntelliJ product implementation APIs
 are outside the supported publication boundary.
 
-Kotlin 2.4 and JDK 25 are the minimum supported consumer versions. The build uses
-Kotlin 2.4.21, JVM target 25, and JVM default-method compatibility bridges.
-Consumer checks exercise Kotlin 2.4.0/2.4.21 and both Gradle metadata and POM-only
-resolution. A host replacing dependencies with a platform runtime must verify
-that runtime separately.
+The libraries require Java 21 or newer. Kotlin consumers need a Kotlin 2.3.20
+or newer compiler and standard library. The project builds with JetBrains
+Runtime 25 and Kotlin 2.4.21. Library artifacts target Java 21, use Kotlin 2.3
+language and API settings, and retain JVM default-method compatibility bridges.
+
+Consumer checks cover Java 21 with Kotlin 2.3.20 and Java 25 with the current
+compiler, using both Gradle metadata and POM-only resolution. A host replacing
+dependencies with a platform runtime must verify that runtime separately.
 
 The headless entry point and its complete runtime dependency closure operate
 without `java.desktop` or frontend SDKs, including PNG decoding. Frontends consume

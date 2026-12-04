@@ -15,9 +15,11 @@
  */
 
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.dsl.abi.BinariesSource
 import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 buildscript {
     dependencies {
@@ -64,6 +66,11 @@ allprojects {
 // The IDE plugin excludes our coroutines dependency; newer compiled calls can fail at runtime.
 // Raise this version only when the minimum supported IDE provides a compatible runtime.
 extra["kotlinxCoroutinesVersion"] = "1.10.2"
+
+val minimumJavaVersion = 21
+val minimumKotlinVersion = "2.3.20"
+extra["minimumJavaVersion"] = minimumJavaVersion
+extra["minimumKotlinVersion"] = minimumKotlinVersion
 
 // One boundary for Maven publication, public ABI checks and aggregated API documentation.
 val publishedLibraryNames =
@@ -154,7 +161,22 @@ subprojects {
         mavenCentral()
     }
 
+    val targetsMinimumJava = name in publishedDependencyNames || name == "ketraterm-app"
+    if (targetsMinimumJava) {
+        plugins.withId("java") {
+            tasks.named<JavaCompile>("compileJava") { options.release.set(minimumJavaVersion) }
+        }
+    }
+
     plugins.withId("org.jetbrains.kotlin.jvm") {
+        if (targetsMinimumJava) {
+            tasks.named<KotlinJvmCompile>("compileKotlin") {
+                compilerOptions {
+                    jvmTarget.set(JvmTarget.fromTarget(minimumJavaVersion.toString()))
+                    freeCompilerArgs.add("-Xjdk-release=$minimumJavaVersion")
+                }
+            }
+        }
         extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> {
             // Repository implementations opt in locally; consumers must make their own choice.
             if (project.name in
@@ -192,10 +214,11 @@ subprojects {
         if (name in publishedLibraryNames) {
 
             extensions.configure<org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension> {
+                coreLibrariesVersion = minimumKotlinVersion
                 explicitApi()
                 compilerOptions {
-                    languageVersion.set(KotlinVersion.KOTLIN_2_4)
-                    apiVersion.set(KotlinVersion.KOTLIN_2_4)
+                    languageVersion.set(KotlinVersion.KOTLIN_2_3)
+                    apiVersion.set(KotlinVersion.KOTLIN_2_3)
                     jvmDefault.set(JvmDefaultMode.ENABLE)
                 }
                 @OptIn(ExperimentalAbiValidation::class)
@@ -218,6 +241,7 @@ subprojects {
                 extensions.configure<JavaPluginExtension> {
                     toolchain.languageVersion.set(JavaLanguageVersion.of(25))
                     toolchain.vendor.set(JvmVendorSpec.JETBRAINS)
+                    targetCompatibility = JavaVersion.toVersion(minimumJavaVersion)
                 }
                 // Dependency bundles publish their Java dependency variants without empty jars.
                 listOf("apiElements", "runtimeElements").forEach { variant ->
