@@ -15,8 +15,10 @@
  */
 package io.github.ketraterm.host
 
+import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.ShellIntegrationEvent
+import io.github.ketraterm.protocol.TerminalProgramStatusUpdate
 import io.github.ketraterm.protocol.TerminalProgressState
 import io.github.ketraterm.render.api.TerminalColorPalette
 
@@ -36,6 +38,9 @@ import io.github.ketraterm.render.api.TerminalColorPalette
  * No initial state replay or per-frame delivery is performed.
  */
 public interface HostEventSink {
+    /** Optional authenticated OSC 7577 receiver associated with the local process environment. */
+    public val programResumeCapture: TerminalProgramResumeCapture? get() = null
+
     /**
      * Called after the effective palette changes through OSC, host theme update,
      * or hard reset. [palette] is the immutable core-owned value and may be retained.
@@ -190,6 +195,15 @@ public interface HostEventSink {
         state: TerminalProgressState,
         percentage: Int,
     ): Unit = Unit
+
+    /** True when the host retains OSC 7501 status records and handles their lifecycle. */
+    public val supportsProgramStatus: Boolean get() = false
+
+    /**
+     * A validated OSC 7501 update, delivered under the synchronous host event contract.
+     * Hard reset also delivers a root clear, independent of progress permission.
+     */
+    public fun programStatusUpdated(update: TerminalProgramStatusUpdate): Unit = Unit
 
     /**
      * Called when the shell requests a desktop notification.

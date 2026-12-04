@@ -12,8 +12,8 @@ Bash, fish, Nushell, and sh. Profiles depend on the executables available on
 your machine; WSL discovery uses the default distribution.
 
 Use tabs for separate sessions and split panes to keep sessions side by side.
-Tabs can have custom names and accent colors. The app does not restore sessions
-after a restart.
+Tabs can have custom names and accent colors. After a restart, the app opens
+a fresh workspace and can [resume registered programs](#resume-saved-programs).
 
 When a process exits unsuccessfully, the terminal retains its output and shows
 an exit-status banner with a Close button. Transport failures and exits without
@@ -32,6 +32,25 @@ these hooks. Prompt customizations can affect command tracking.
 Use terminal search to find text in the visible screen and retained history.
 Copying reconstructs soft-wrapped lines. Hold Shift to use local mouse selection
 when a terminal application has enabled mouse reporting.
+
+The tab indicator and window title show OSC 7501 status for the active pane.
+Hover over the tab for details. Split panes are numbered in left-to-right or
+top-to-bottom order. Completed and failed reports can remain visible after the
+program exits. When the active pane reports live OSC 9;4 progress, its progress
+takes the tab icon and window title while the retained result stays available
+in the tooltip.
+
+### Resume saved programs
+
+When a program sends an authenticated OSC 7577 report, KetraTerm saves its
+resume command and working directory. At startup, a recovery panel opens in
+the terminal window. Use **Details** to review each program's executable and
+arguments, then select the programs to **Resume** in new tabs. **Later** keeps
+the entries available from **Resume saved programs** in the new-tab menu.
+**Discard all** removes the saved entries after confirmation. On Windows,
+resume accepts native `.exe` targets.
+The [protocol reference](../../docs/reference/protocol.md#program-resume)
+describes authentication and record lifetime.
 
 Pasting text with line breaks or control characters opens a review dialog.
 Controls appear as escapes in a shortened preview. Choose Paste to submit the

@@ -16,6 +16,8 @@
 package io.github.ketraterm.app.ui
 
 import com.formdev.flatlaf.extras.FlatSVGIcon
+import com.formdev.flatlaf.util.UIScale
+import io.github.ketraterm.app.ProgramResumeStore
 import io.github.ketraterm.app.appMessages
 import io.github.ketraterm.app.config.KetraTermSettings
 import io.github.ketraterm.workspace.TerminalProfile
@@ -46,6 +48,7 @@ internal class WindowFactory(
     private val settings: KetraTermSettings,
     private val profileRegistry: TerminalProfileRegistry,
     private val availableProfiles: List<TerminalProfile>,
+    private val programResume: ProgramResumeStore? = null,
 ) {
     fun createWindow(): Window {
         val frame =
@@ -64,6 +67,61 @@ internal class WindowFactory(
         // lateinit is resolved at call time, not at construction time.
         lateinit var tabManager: TabManager
         lateinit var tabBar: TabBar
+
+        var recoveryPanel: ProgramResumePanel? = null
+        val content =
+            object : JLayeredPane() {
+                override fun getPreferredSize(): Dimension = tabContentPanel.preferredSize
+
+                override fun doLayout() {
+                    tabContentPanel.setBounds(0, 0, width, height)
+                    recoveryPanel?.let { panel ->
+                        val margin = UIScale.scale(16)
+                        val preferred = panel.preferredSize
+                        val panelWidth = preferred.width.coerceAtMost((width - 2 * margin).coerceAtLeast(0))
+                        val panelHeight = preferred.height.coerceAtMost((height - 2 * margin).coerceAtLeast(0))
+                        panel.setBounds(width - margin - panelWidth, margin, panelWidth, panelHeight)
+                    }
+                }
+            }.apply { add(tabContentPanel) }
+
+        fun hideRecovery() {
+            recoveryPanel?.let(content::remove)
+            recoveryPanel = null
+            content.revalidate()
+            content.repaint()
+            tabManager.selectedPane?.requestFocus()
+        }
+
+        fun showRecovery(focus: Boolean) {
+            val existing = recoveryPanel
+            if (existing != null) {
+                if (focus) existing.focusActions()
+                return
+            }
+            val store = programResume ?: return
+            val programs = tabManager.recoverablePrograms()
+            if (programs.isEmpty()) return
+            val panel =
+                ProgramResumePanel(
+                    programs,
+                    onResume = { approved ->
+                        hideRecovery()
+                        tabManager.resumePrograms(approved)
+                    },
+                    onLater = ::hideRecovery,
+                    onDiscard = {
+                        store.discardRecovery(programs)
+                        hideRecovery()
+                    },
+                )
+            recoveryPanel = panel
+            content.setLayer(panel, JLayeredPane.PALETTE_LAYER)
+            content.add(panel)
+            content.revalidate()
+            content.repaint()
+            if (focus) SwingUtilities.invokeLater { panel.focusActions() }
+        }
 
         // Builds a fresh configured profile from the current settings each time
         // a new default tab or split is opened. This means shell changes in the
@@ -84,16 +142,16 @@ internal class WindowFactory(
                 onTabSelected = { id -> tabManager.onTabSelected(id) },
                 onTabClose = { id -> tabManager.closeTab(id) },
                 onNewTab = { tabManager.openDefaultTab() },
-                onMenuClick = { x, y -> showDropdownMenu(frame, tabBar, x, y, availableProfiles, tabManager) },
+                onMenuClick = { x, y -> showDropdownMenu(frame, tabBar, x, y, availableProfiles, tabManager) { showRecovery(true) } },
                 onTabColorChanged = { id, color -> tabManager.onTabColorChanged(id, color) },
                 onTabRenameRequested = { id, newName -> tabManager.onTabRenameRequested(id, newName) },
             )
 
-        tabManager = TabManager(frame, tabBar, tabContentPanel, settings, defaultProfileProvider)
+        tabManager = TabManager(frame, tabBar, tabContentPanel, settings, defaultProfileProvider, programResume = programResume)
 
         installMenuBar(frame, tabBar)
         styleTitleBar(frame)
-        frame.contentPane = tabContentPanel
+        frame.contentPane = content
 
         frame.addWindowListener(
             object : WindowAdapter() {
@@ -109,7 +167,7 @@ internal class WindowFactory(
             },
         )
 
-        return Window(frame, tabManager)
+        return Window(frame, tabManager) { showRecovery(false) }
     }
 
     /**
@@ -136,6 +194,7 @@ internal class WindowFactory(
         y: Int,
         profiles: List<TerminalProfile>,
         tabManager: TabManager,
+        showRecovery: () -> Unit,
     ) {
         val popup =
             JPopupMenu().apply {
@@ -171,6 +230,15 @@ internal class WindowFactory(
         }
 
         popup.addSeparator()
+
+        if (tabManager.recoverablePrograms().isNotEmpty()) {
+            popup.add(
+                JMenuItem(appMessages.text("programResume.menu")).apply {
+                    addActionListener { showRecovery() }
+                },
+            )
+            popup.addSeparator()
+        }
 
         val settingsItem =
             JMenuItem(appMessages.text("menu.settings")).apply {
@@ -234,10 +302,12 @@ internal class WindowFactory(
  *
  * @property frame top-level standalone window.
  * @property tabManager owner of this window's tabs and workspace lifecycle.
+ * @property showRecovery displays the recovery panel after the initial terminal is ready.
  */
 internal data class Window(
     val frame: JFrame,
     val tabManager: TabManager,
+    private val showRecovery: () -> Unit = {},
 ) {
     /**
      * Establishes the hidden window peer before starting asynchronous terminal creation.
@@ -248,10 +318,15 @@ internal data class Window(
      * @param profile shell profile for the initial terminal tab.
      * @throws IllegalStateException if called outside the EDT.
      */
-    fun openInitialTab(profile: TerminalProfile) {
+    fun openInitialTab(
+        profile: TerminalProfile,
+        offerResume: Boolean = false,
+    ) {
         check(SwingUtilities.isEventDispatchThread())
         val finish: (Boolean) -> Unit = { success ->
-            if (!success) {
+            if (success) {
+                if (offerResume) showRecovery()
+            } else {
                 try {
                     tabManager.closeAllTabsWithoutConfirmation()
                 } finally {

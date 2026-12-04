@@ -41,6 +41,9 @@ internal class KetraTermStoragePaths(
 
     val configPath: Path = customConfigPath?.let(Path::of) ?: platformConfigPath
 
+    /** Program records are local to this machine and isolated from completion learning. */
+    val programResumeDirectory: Path get() = learningPathFor(configPath).resolveSibling("program-resume")
+
     /** Nondefault configuration paths retain their existing portable, colocated learning file. */
     fun learningPathFor(configPath: Path): Path {
         val fileName = TerminalCompletionLearningCoordinator.currentFileName()

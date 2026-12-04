@@ -16,6 +16,8 @@
 package io.github.ketraterm.workspace
 
 import io.github.ketraterm.core.TerminalBuffers
+import io.github.ketraterm.protocol.TerminalProgramState
+import io.github.ketraterm.protocol.TerminalProgramStatus
 import io.github.ketraterm.protocol.TerminalProgressState
 import io.github.ketraterm.session.TerminalProgress
 import io.github.ketraterm.session.TerminalSession
@@ -36,11 +38,12 @@ import kotlin.time.Duration.Companion.milliseconds
 @OptIn(ExperimentalCoroutinesApi::class)
 class TerminalWorkspaceProgressTest {
     @Test
-    fun `first-output progress is retained after tab publication and slow observers get the latest state`() =
+    fun `first-output presentation is retained after tab publication and observers get final state`() =
         runTest {
             val dispatcher = StandardTestDispatcher(testScheduler)
             val recorded = MockConnector()
             val events = mutableListOf<Pair<String, TerminalProgress>>()
+            val statusEvents = mutableListOf<Pair<String, List<TerminalProgramStatus>>>()
             var published = false
             val connector =
                 object : TerminalConnector by recorded {
@@ -48,6 +51,7 @@ class TerminalWorkspaceProgressTest {
                         assertTrue(published)
                         recorded.start(listener)
                         recorded.feedFromHost("\u001b]9;4;1;50\u0007".encodeToByteArray())
+                        recorded.feedFromHost("\u001b]7501;state=working:id=build\u0007".encodeToByteArray())
                     }
                 }
             val workspace =
@@ -64,6 +68,14 @@ class TerminalWorkspaceProgressTest {
                             ) {
                                 assertTrue(published)
                                 events += tab.id to progress
+                            }
+
+                            override fun programStatusesChanged(
+                                tab: TerminalWorkspaceTab,
+                                statuses: List<TerminalProgramStatus>,
+                            ) {
+                                assertTrue(published)
+                                statusEvents += tab.id to statuses
                             }
                         },
                     sessionFactory = { _, options, _ ->
@@ -87,18 +99,23 @@ class TerminalWorkspaceProgressTest {
                 assertTrue(events.isEmpty())
                 runCurrent()
                 assertEquals(listOf(tab.id to TerminalProgress(TerminalProgressState.NORMAL, 50)), events)
+                assertEquals(listOf(tab.id to listOf(TerminalProgramStatus("build", TerminalProgramState.WORKING))), statusEvents)
                 repeat(1_000) { recorded.feedFromHost("\u001b]9;4;4;${it % 101}\u0007".encodeToByteArray()) }
                 runCurrent()
                 assertEquals(tab.id to TerminalProgress(TerminalProgressState.WARNING, 90), events.last())
                 assertEquals(2, events.size)
+                recorded.feedFromHost("\u001b]7501;state=done:id=test\u0007".encodeToByteArray())
                 recorded.simulateClosed(0)
                 runCurrent()
                 assertEquals(tab.id to TerminalProgress.HIDDEN, events.last())
+                assertEquals(tab.id to listOf(TerminalProgramStatus("test", TerminalProgramState.DONE)), statusEvents.last())
                 workspace.closeTab(tab.id)
                 val closedEvents = events.toList()
+                val closedStatuses = statusEvents.toList()
                 advanceTimeBy(300_000.milliseconds)
                 runCurrent()
                 assertEquals(closedEvents, events)
+                assertEquals(closedStatuses, statusEvents)
             }
             assertFalse(workspace.isCoroutineScopeActive)
         }

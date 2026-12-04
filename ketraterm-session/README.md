@@ -81,9 +81,17 @@ this snapshot immediately before deferred notification delivery.
 as immutable `TerminalProgress` snapshots. Read `.value` or collect the flow in a
 consumer-owned scope. It needs no shell integration or render subscription;
 intermediate/equal states may be conflated. `HostPolicy.progressPolicy` governs acceptance independently of title permission.
-Hidden reports, RIS, revocation, closure and five-minute inactivity clear it.
-See the [progress contract](../docs/reference/protocol.md#progress-reporting) for
-numeric conventions, lifecycle and custom-assembly responsibilities.
+Hidden reports, RIS, revocation, closure and five-minute inactivity clear
+`progress`. See the [progress contract](../docs/reference/protocol.md#progress-reporting)
+for numeric conventions, lifecycle and custom-assembly responsibilities.
+
+## Program status
+
+`programStatuses` exposes the current immutable list of OSC 7501 records
+from the standard `create` pipeline, newest first. Collect it for status UI
+or read its current value on demand. Completion and error records remain
+available after session closure. See [program status](../docs/reference/protocol.md#program-status)
+for policy, record lifetime, and handling report text.
 
 ## Input and lifecycle
 

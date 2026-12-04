@@ -325,6 +325,73 @@ public final class io/github/ketraterm/protocol/TerminalPointerShape : java/lang
 	public static fun values ()[Lio/github/ketraterm/protocol/TerminalPointerShape;
 }
 
+public final class io/github/ketraterm/protocol/TerminalProgramBlockingKind : java/lang/Enum {
+	public static final field AUTH Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
+	public static final field PERMISSION Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
+	public static final field QUESTION Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
+	public static fun values ()[Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
+}
+
+public final class io/github/ketraterm/protocol/TerminalProgramResumeReport {
+	public fun <init> (JJLjava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (JJLjava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getArguments ()Ljava/util/List;
+	public final fun getOwnerPid ()J
+	public final fun getTimeSeconds ()J
+	public final fun getWorkingDirectory ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/protocol/TerminalProgramState : java/lang/Enum {
+	public static final field BLOCKED Lio/github/ketraterm/protocol/TerminalProgramState;
+	public static final field DONE Lio/github/ketraterm/protocol/TerminalProgramState;
+	public static final field ERROR Lio/github/ketraterm/protocol/TerminalProgramState;
+	public static final field IDLE Lio/github/ketraterm/protocol/TerminalProgramState;
+	public static final field WORKING Lio/github/ketraterm/protocol/TerminalProgramState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/protocol/TerminalProgramState;
+	public static fun values ()[Lio/github/ketraterm/protocol/TerminalProgramState;
+}
+
+public final class io/github/ketraterm/protocol/TerminalProgramStatus : io/github/ketraterm/protocol/TerminalProgramStatusUpdate {
+	public fun <init> (Ljava/lang/String;Lio/github/ketraterm/protocol/TerminalProgramState;Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lio/github/ketraterm/protocol/TerminalProgramState;Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lio/github/ketraterm/protocol/TerminalProgramState;
+	public final fun component3 ()Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lio/github/ketraterm/protocol/TerminalProgramState;Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lio/github/ketraterm/protocol/TerminalProgramStatus;
+	public static synthetic fun copy$default (Lio/github/ketraterm/protocol/TerminalProgramStatus;Ljava/lang/String;Lio/github/ketraterm/protocol/TerminalProgramState;Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;Ljava/lang/Integer;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lio/github/ketraterm/protocol/TerminalProgramStatus;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApp ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getKind ()Lio/github/ketraterm/protocol/TerminalProgramBlockingKind;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getProgress ()Ljava/lang/Integer;
+	public final fun getState ()Lio/github/ketraterm/protocol/TerminalProgramState;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/ketraterm/protocol/TerminalProgramStatusUpdate {
+}
+
+public final class io/github/ketraterm/protocol/TerminalProgramStatusUpdate$Clear : io/github/ketraterm/protocol/TerminalProgramStatusUpdate {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate$Clear;
+	public static synthetic fun copy$default (Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate$Clear;Ljava/lang/String;ILjava/lang/Object;)Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate$Clear;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class io/github/ketraterm/protocol/TerminalProgressState : java/lang/Enum {
 	public static final field ERROR Lio/github/ketraterm/protocol/TerminalProgressState;
 	public static final field HIDDEN Lio/github/ketraterm/protocol/TerminalProgressState;

@@ -16,6 +16,8 @@
 package io.github.ketraterm.pty
 
 import io.github.ketraterm.core.TerminalBuffers
+import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
+import io.github.ketraterm.protocol.TerminalProgramResumeReport
 import io.github.ketraterm.session.TerminalSession
 import java.io.IOException
 
@@ -63,8 +65,22 @@ internal object PtySessions {
         require(options.columns >= TerminalBuffers.MIN_WIDTH) {
             "terminal columns must be at least ${TerminalBuffers.MIN_WIDTH}, got ${options.columns}"
         }
-        val connector = PtyConnectors.create(options, processFactory)
+        var root: ProcessHandle? = null
+        val resume =
+            options.programResumeReports?.let { receive ->
+                TerminalProgramResumeCapture { report ->
+                    if (report.arguments == null || root?.let { belongsToPty(report.ownerPid, it) } != false) {
+                        receive(report)
+                    } else {
+                        receive(TerminalProgramResumeReport(report.ownerPid, report.timeSeconds, null))
+                    }
+                }
+            }
+        val environment = TerminalProgramResumeCapture.launchEnvironment(options.environment, resume)
+        val launchOptions = if (environment === options.environment) options else options.copy { it.environment = environment }
+        val connector = PtyConnectors.create(launchOptions, processFactory)
         try {
+            if (resume != null) root = connector.rootProcess()
             val terminal =
                 TerminalBuffers.create(
                     width = options.columns,
@@ -72,7 +88,7 @@ internal object PtySessions {
                     maxHistory = options.maxHistory,
                 )
             terminal.setTreatAmbiguousAsWide(options.treatAmbiguousAsWide)
-            val hostEventBridge = SessionHostEventBridge(options.eventListener)
+            val hostEventBridge = SessionHostEventBridge(options.eventListener, resume)
             val session =
                 TerminalSession.create(
                     terminal = terminal,
@@ -95,5 +111,20 @@ internal object PtySessions {
             }
             throw failure
         }
+    }
+
+    private fun belongsToPty(
+        pid: Long,
+        root: ProcessHandle,
+    ): Boolean {
+        var owner = ProcessHandle.of(pid).orElse(null)
+        val ownerUser = owner?.info()?.user()?.orElse(null)
+        val rootUser = root.info().user().orElse(null)
+        if (ownerUser != null && rootUser != null && ownerUser != rootUser) return false
+        while (owner != null && owner.isAlive) {
+            if (owner == root) return true
+            owner = owner.parent().orElse(null)
+        }
+        return false
     }
 }

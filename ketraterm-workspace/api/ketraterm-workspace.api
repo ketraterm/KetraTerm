@@ -52,6 +52,7 @@ public abstract interface class io/github/ketraterm/workspace/TerminalWorkspaceL
 	public fun minimizeWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public fun moveWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;II)V
 	public fun paletteChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/render/api/TerminalColorPalette;)V
+	public fun programStatusesChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Ljava/util/List;)V
 	public fun progressChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/session/TerminalProgress;)V
 	public fun raiseWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public fun readClipboard (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/host/TerminalClipboardReadRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -88,6 +89,7 @@ public final class io/github/ketraterm/workspace/TerminalWorkspaceListener$Defau
 	public static fun minimizeWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public static fun moveWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;II)V
 	public static fun paletteChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/render/api/TerminalColorPalette;)V
+	public static fun programStatusesChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Ljava/util/List;)V
 	public static fun progressChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/session/TerminalProgress;)V
 	public static fun raiseWindow (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public static fun readClipboard (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/host/TerminalClipboardReadRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -114,9 +116,11 @@ public final class io/github/ketraterm/workspace/TerminalWorkspaceOpenOptions {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getColumns ()I
 	public final fun getHostPolicy ()Lio/github/ketraterm/host/HostPolicy;
+	public final fun getLiteralWindowsArguments ()Z
 	public final fun getMaxHistory ()I
 	public final fun getModeReportCapabilities ()I
 	public final fun getPasteControlPolicy ()Lio/github/ketraterm/input/policy/PasteControlPolicy;
+	public final fun getProgramResumeReports ()Lkotlin/jvm/functions/Function1;
 	public final fun getRows ()I
 	public final fun getShellIntegrationEnabled ()Z
 	public final fun getShowForegroundProcessName ()Z
@@ -129,18 +133,22 @@ public final class io/github/ketraterm/workspace/TerminalWorkspaceOpenOptions$Bu
 	public final fun build ()Lio/github/ketraterm/workspace/TerminalWorkspaceOpenOptions;
 	public final fun getColumns ()I
 	public final fun getHostPolicy ()Lio/github/ketraterm/host/HostPolicy;
+	public final fun getLiteralWindowsArguments ()Z
 	public final fun getMaxHistory ()I
 	public final fun getModeReportCapabilities ()I
 	public final fun getPasteControlPolicy ()Lio/github/ketraterm/input/policy/PasteControlPolicy;
+	public final fun getProgramResumeReports ()Lkotlin/jvm/functions/Function1;
 	public final fun getRows ()I
 	public final fun getShellIntegrationEnabled ()Z
 	public final fun getShowForegroundProcessName ()Z
 	public final fun getTreatAmbiguousAsWide ()Z
 	public final fun setColumns (I)V
 	public final fun setHostPolicy (Lio/github/ketraterm/host/HostPolicy;)V
+	public final fun setLiteralWindowsArguments (Z)V
 	public final fun setMaxHistory (I)V
 	public final fun setModeReportCapabilities (I)V
 	public final fun setPasteControlPolicy (Lio/github/ketraterm/input/policy/PasteControlPolicy;)V
+	public final fun setProgramResumeReports (Lkotlin/jvm/functions/Function1;)V
 	public final fun setRows (I)V
 	public final fun setShellIntegrationEnabled (Z)V
 	public final fun setShowForegroundProcessName (Z)V

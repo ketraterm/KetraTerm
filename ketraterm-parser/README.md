@@ -79,6 +79,11 @@ is an independent optional capability for OSC 9;4 progress reports. Custom sinks
 and delegates must expose it explicitly to receive progress. Other sinks consume
 these sequences without notification fallback. See the [progress contract](../docs/reference/protocol.md#progress-reporting).
 
+[TerminalProgramStatusCommandSink](src/main/kotlin/io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink.kt)
+receives validated OSC 7501 updates and feature-detection requests. The
+[program status contract](../docs/reference/protocol.md#program-status) describes
+record lifetime and discovery policy in the standard session.
+
 The factory retains at most 32 codepoints per grapheme. Additional continuations
 advance segmentation context without being emitted. Read boundaries publish
 printable prefixes while allowing later continuations to update them; publication

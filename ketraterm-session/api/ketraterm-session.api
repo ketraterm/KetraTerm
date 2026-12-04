@@ -151,6 +151,7 @@ public final class io/github/ketraterm/session/TerminalSession : io/github/ketra
 	public final fun getModeSnapshot ()Lio/github/ketraterm/core/api/TerminalModeSnapshot;
 	public final fun getPalette ()Lio/github/ketraterm/render/api/TerminalColorPalette;
 	public final fun getPointerShape ()Lio/github/ketraterm/protocol/TerminalPointerShape;
+	public final fun getProgramStatuses ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getProgress ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun getPromptMarkersExpected ()Z
 	public final fun getRenderGeneration ()Lkotlinx/coroutines/flow/StateFlow;

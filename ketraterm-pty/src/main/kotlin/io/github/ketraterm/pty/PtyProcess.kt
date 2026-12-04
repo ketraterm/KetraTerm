@@ -33,6 +33,8 @@ internal interface PtyProcess {
 
     fun foregroundProcessName(): String? = null
 
+    fun rootProcess(): ProcessHandle? = null
+
     fun isAlive(): Boolean
 
     fun waitFor(): Int
@@ -52,7 +54,9 @@ internal interface PtyProcessFactory {
 internal object Pty4jProcessFactory : PtyProcessFactory {
     override fun start(options: PtyOptions): PtyProcess {
         val command =
-            if (Platform.isWindows() && options.command.any(String::isEmpty)) {
+            if (Platform.isWindows() && options.literalWindowsArguments) {
+                Command.RawCommandString(windowsCommandLine(options.command))
+            } else if (Platform.isWindows() && options.command.any(String::isEmpty)) {
                 // pty4j 0.14.0 leaves empty argv elements unquoted, so Windows discards them.
                 Command.RawCommandString(
                     options.command.joinToString(" ") { argument ->
@@ -76,6 +80,28 @@ internal object Pty4jProcessFactory : PtyProcessFactory {
 
         return Pty4jProcess(builder.start())
     }
+
+    /** Encodes an argv for the Windows C runtime's backslash and quote rules. */
+    private fun windowsCommandLine(arguments: List<String>): String =
+        buildString {
+            for ((index, argument) in arguments.withIndex()) {
+                if (index != 0) append(' ')
+                append('"')
+                var backslashes = 0
+                for (char in argument) {
+                    if (char == '\\') {
+                        backslashes++
+                    } else {
+                        val count = if (char == '"') backslashes * 2 + 1 else backslashes
+                        repeat(count) { append('\\') }
+                        append(char)
+                        backslashes = 0
+                    }
+                }
+                repeat(backslashes * 2) { append('\\') }
+                append('"')
+            }
+        }
 }
 
 internal class Pty4jProcess(
@@ -84,6 +110,8 @@ internal class Pty4jProcess(
     private val foregroundProcessDetector by lazy { PtyForegroundProcessDetector(process) }
 
     override fun foregroundProcessName(): String? = foregroundProcessDetector.readName()
+
+    override fun rootProcess(): ProcessHandle? = ProcessHandle.of(process.pid()).orElse(null)
 
     override val input: InputStream
         get() = process.inputStream

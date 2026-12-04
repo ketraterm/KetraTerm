@@ -301,6 +301,7 @@ internal object AnsiStateMachine {
         // OSC string body
         // ---------------------------------------------------------------------
         set(AnsiState.OSC_STRING, ByteClass.EXECUTE, AnsiState.OSC_STRING, FsmAction.OSC_EXECUTE_CONTROL)
+        set(AnsiState.OSC_STRING, ByteClass.DEL, AnsiState.OSC_STRING, FsmAction.OSC_EXECUTE_CONTROL)
         // CAN/SUB abort OSC; unlike BEL/ST they must discard, never dispatch, the partial payload.
         set(AnsiState.OSC_STRING, ByteClass.CAN_SUB, AnsiState.GROUND, FsmAction.STRING_END)
         set(AnsiState.OSC_STRING, ByteClass.ESC, AnsiState.OSC_ESCAPE, FsmAction.IGNORE)
@@ -311,7 +312,8 @@ internal object AnsiStateMachine {
         // Anything else after ESC inside OSC resumes OSC payload handling.
         set(AnsiState.OSC_ESCAPE, ByteClass.EXECUTE, AnsiState.OSC_STRING, FsmAction.OSC_EXECUTE_CONTROL)
         set(AnsiState.OSC_ESCAPE, ByteClass.CAN_SUB, AnsiState.GROUND, FsmAction.STRING_END)
-        set(AnsiState.OSC_ESCAPE, ByteClass.ESC, AnsiState.OSC_ESCAPE, FsmAction.IGNORE)
+        set(AnsiState.OSC_ESCAPE, ByteClass.ESC, AnsiState.OSC_ESCAPE, FsmAction.OSC_EXECUTE_CONTROL)
+        set(AnsiState.OSC_ESCAPE, ByteClass.DEL, AnsiState.OSC_ESCAPE, FsmAction.OSC_EXECUTE_CONTROL)
         set(AnsiState.OSC_ESCAPE, ByteClass.UTF8_PAYLOAD, AnsiState.OSC_STRING, FsmAction.OSC_PUT_UTF8)
 
         setOscEscapeAsciiFallbacks()

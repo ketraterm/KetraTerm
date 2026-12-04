@@ -195,6 +195,12 @@ internal class BufferResponseChannel(
         state.hostResponses.enqueueByte('u'.code)
     }
 
+    override fun requestProgramStatusSupport() {
+        enqueueOscPrefix()
+        enqueueAsciiString("7501;?")
+        enqueueStSuffix()
+    }
+
     override fun requestTerminalVersion() {
         enqueueAsciiString("\u001bP>|")
         enqueueAsciiString(TerminalCapabilityIdentity.XTVERSION_TEXT)

@@ -13,6 +13,9 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 
 ### Improvements
 
+- Accept authenticated OSC 7577 program resume reports in opted-in local PTYs.
+- Expose OSC 7501 program status through retained session records and workspace
+  observation, with capability discovery and host policy controls.
 - Add Midnight Ink, Ember, Graphite, and Parchment to the bundled Swing terminal
   palettes, with higher contrast for default text and ANSI accents.
 - Improve low-contrast legacy ANSI text colors, including the bright black

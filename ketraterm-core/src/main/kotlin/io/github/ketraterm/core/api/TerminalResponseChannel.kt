@@ -118,6 +118,13 @@ public interface TerminalResponseChannel : TerminalHostResponseReader {
     public fun requestTerminalVersion() {}
 
     /**
+     * Enqueues the fixed OSC 7501 feature-detection reply. The caller must
+     * provide program status support and enforce terminal-response policy.
+     * Custom response channels may leave the optional query unanswered.
+     */
+    public fun requestProgramStatusSupport() {}
+
+    /**
      * Enqueues an allowlisted xterm key-modifier option response.
      *
      * Unsupported resources produce no response; the protocol defines no failure reply.

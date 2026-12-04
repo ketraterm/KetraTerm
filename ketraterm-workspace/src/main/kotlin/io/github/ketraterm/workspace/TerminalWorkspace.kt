@@ -21,9 +21,7 @@ import io.github.ketraterm.host.TerminalClipboardPromptEvent
 import io.github.ketraterm.host.TerminalClipboardReadRequest
 import io.github.ketraterm.host.TerminalClipboardWriteEvent
 import io.github.ketraterm.input.policy.PasteControlPolicy
-import io.github.ketraterm.protocol.NotificationLevel
-import io.github.ketraterm.protocol.ShellIntegrationEvent
-import io.github.ketraterm.protocol.TerminalHostModeCapability
+import io.github.ketraterm.protocol.*
 import io.github.ketraterm.pty.PtyEventListener
 import io.github.ketraterm.pty.PtyOptions
 import io.github.ketraterm.pty.TerminalSessions
@@ -283,6 +281,12 @@ public class TerminalWorkspace internal constructor(
                                     if (tabBySession(session) === tab) listener.progressChanged(tab, progress)
                                 }
                             }
+                        val programStatusJob =
+                            launch(presentationFailureHandler) {
+                                session.programStatuses.collect { statuses ->
+                                    if (tabBySession(session) === tab) listener.programStatusesChanged(tab, statuses)
+                                }
+                            }
                         val startupJob =
                             session.startupCommandStatus?.let { status ->
                                 launch(presentationFailureHandler) {
@@ -298,10 +302,15 @@ public class TerminalWorkspace internal constructor(
                             startupJob?.cancel()
                             processTitleJob.cancelAndJoin()
                             progressJob.cancelAndJoin()
+                            programStatusJob.cancelAndJoin()
                             var failure = captureCleanupFailure(null) { tab.updateForegroundProcessName(null) }
                             failure =
                                 captureCleanupFailure(failure) {
                                     tabBySession(session)?.let { listener.progressChanged(it, session.progress.value) }
+                                }
+                            failure =
+                                captureCleanupFailure(failure) {
+                                    tabBySession(session)?.let { listener.programStatusesChanged(it, session.programStatuses.value) }
                                 }
                             failure =
                                 captureCleanupFailure(failure) {
@@ -637,6 +646,8 @@ private object LocalPtyWorkspaceSessionFactory : TerminalWorkspaceSessionFactory
                                 .copy(pasteControlPolicy = options.pasteControlPolicy)
                         draft.maxHistory = options.maxHistory
                         draft.eventListener = eventListener
+                        draft.programResumeReports = options.programResumeReports
+                        draft.literalWindowsArguments = options.literalWindowsArguments
                         draft.hostPolicy = options.hostPolicy
                         draft.startupCommand = launchProfile.startupCommand
                         draft.modeReportCapabilities = options.modeReportCapabilities
@@ -692,6 +703,13 @@ public class TerminalWorkspaceOpenOptions private constructor(
     public val treatAmbiguousAsWide: Boolean = builder.treatAmbiguousAsWide
     public val maxHistory: Int = builder.maxHistory
     public val pasteControlPolicy: PasteControlPolicy = builder.pasteControlPolicy
+
+    /** Receives authenticated OSC 7577 reports from the session being opened. */
+    public val programResumeReports: ((TerminalProgramResumeReport) -> Unit)? = builder.programResumeReports
+
+    /** Encodes arguments literally for Windows native executables. */
+    public val literalWindowsArguments: Boolean = builder.literalWindowsArguments
+
     public val shellIntegrationEnabled: Boolean = builder.shellIntegrationEnabled
     public val hostPolicy: HostPolicy = builder.hostPolicy
     public val showForegroundProcessName: Boolean = builder.showForegroundProcessName
@@ -726,6 +744,12 @@ public class TerminalWorkspaceOpenOptions private constructor(
         /** Draft value for [TerminalWorkspaceOpenOptions.pasteControlPolicy]; validated when [build] is called. */
         public var pasteControlPolicy: PasteControlPolicy = source?.pasteControlPolicy ?: PasteControlPolicy.PRESERVE
 
+        /** Draft value for [TerminalWorkspaceOpenOptions.programResumeReports]. */
+        public var programResumeReports: ((TerminalProgramResumeReport) -> Unit)? = source?.programResumeReports
+
+        /** Draft value for [TerminalWorkspaceOpenOptions.literalWindowsArguments]. */
+        public var literalWindowsArguments: Boolean = source?.literalWindowsArguments ?: false
+
         /** Draft value for [TerminalWorkspaceOpenOptions.shellIntegrationEnabled]; validated when [build] is called. */
         public var shellIntegrationEnabled: Boolean = source?.shellIntegrationEnabled ?: true
 
@@ -751,6 +775,8 @@ public class TerminalWorkspaceOpenOptions private constructor(
             maxHistory == other.maxHistory &&
             pasteControlPolicy == other.pasteControlPolicy &&
             shellIntegrationEnabled == other.shellIntegrationEnabled &&
+            programResumeReports == other.programResumeReports &&
+            literalWindowsArguments == other.literalWindowsArguments &&
             hostPolicy == other.hostPolicy &&
             showForegroundProcessName == other.showForegroundProcessName &&
             modeReportCapabilities == other.modeReportCapabilities
@@ -763,6 +789,8 @@ public class TerminalWorkspaceOpenOptions private constructor(
         result = 31 * result + maxHistory.hashCode()
         result = 31 * result + pasteControlPolicy.hashCode()
         result = 31 * result + shellIntegrationEnabled.hashCode()
+        result = 31 * result + programResumeReports.hashCode()
+        result = 31 * result + literalWindowsArguments.hashCode()
         result = 31 * result + hostPolicy.hashCode()
         result = 31 * result + showForegroundProcessName.hashCode()
         result = 31 * result + modeReportCapabilities.hashCode()
@@ -974,6 +1002,16 @@ public class TerminalWorkspaceTab internal constructor(
  * Host-neutral workspace events.
  */
 public interface TerminalWorkspaceListener {
+    /**
+     * Immutable OSC 7501 records for [tab]. Delivery is asynchronous, outside
+     * the workspace lock, and may conflate updates. Consumers that schedule
+     * presentation can read [TerminalSession.programStatuses] again at delivery.
+     */
+    public fun programStatusesChanged(
+        tab: TerminalWorkspaceTab,
+        statuses: List<TerminalProgramStatus>,
+    ): Unit = Unit
+
     /**
      * Current retained progress for [tab], including the initial hidden state.
      * Called asynchronously on a workspace worker after tab publication, outside

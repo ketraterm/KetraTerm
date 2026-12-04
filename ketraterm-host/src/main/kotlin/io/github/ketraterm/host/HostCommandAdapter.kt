@@ -20,7 +20,10 @@ import io.github.ketraterm.core.api.TerminalInputState
 import io.github.ketraterm.core.api.TerminalModeBits
 import io.github.ketraterm.core.model.CellColor
 import io.github.ketraterm.core.model.UnderlineStyle
+import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
 import io.github.ketraterm.parser.spi.TerminalAsciiCommandSink
+import io.github.ketraterm.parser.spi.TerminalProgramResumeCommandSink
+import io.github.ketraterm.parser.spi.TerminalProgramStatusCommandSink
 import io.github.ketraterm.parser.spi.TerminalProgressCommandSink
 import io.github.ketraterm.protocol.*
 import io.github.ketraterm.protocol.keyboard.KittyKeyboardFlagApplicationMode
@@ -72,7 +75,11 @@ public class HostCommandAdapter
         private val modeReportCapabilities: Int = 0,
         @Volatile private var defaultBackarrowSendsBackspace: Boolean = false,
     ) : TerminalAsciiCommandSink,
-        TerminalProgressCommandSink {
+        TerminalProgressCommandSink,
+        TerminalProgramStatusCommandSink,
+        TerminalProgramResumeCommandSink {
+        override val programResumeCapture: TerminalProgramResumeCapture? get() = hostEvents.programResumeCapture
+
         /** Core upload-invalidation token, read under the terminal's usual caller serialization. */
         override val graphicsTransferGeneration: Long get() = terminal.graphicsTransferGeneration
 
@@ -285,6 +292,7 @@ public class HostCommandAdapter
             hyperlinkIds.clear()
             hyperlinkKeysByNumericId.clear()
             hostEvents.progressChanged(TerminalProgressState.HIDDEN, 0)
+            if (hostEvents.supportsProgramStatus) hostEvents.programStatusUpdated(TerminalProgramStatusUpdate.Clear(null))
             if (hadHyperlinks) hostEvents.hyperlinksCleared()
             publishPaletteChange(previousPalette)
         }
@@ -1182,6 +1190,19 @@ public class HostCommandAdapter
             val effectivePercentage =
                 if (state == TerminalProgressState.HIDDEN || state == TerminalProgressState.INDETERMINATE) 0 else percentage
             hostEvents.progressChanged(state, effectivePercentage)
+        }
+
+        override fun updateProgramStatus(update: TerminalProgramStatusUpdate) {
+            if (hostPolicy.progressPolicy.isAllowed && hostEvents.supportsProgramStatus) {
+                hostEvents.programStatusUpdated(update)
+            }
+        }
+
+        override fun queryProgramStatusSupport() {
+            val policy = hostPolicy
+            if (policy.progressPolicy.isAllowed && policy.terminalResponsePolicy.isAllowed && hostEvents.supportsProgramStatus) {
+                terminal.requestProgramStatusSupport()
+            }
         }
 
         override fun showNotification(

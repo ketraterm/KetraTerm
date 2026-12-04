@@ -33,6 +33,16 @@ public final class io/github/ketraterm/parser/api/TerminalParsers {
 	public static synthetic fun create$default (Lio/github/ketraterm/parser/spi/TerminalCommandSink;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Lio/github/ketraterm/parser/api/TerminalOutputParser;
 }
 
+public final class io/github/ketraterm/parser/api/TerminalProgramResumeCapture {
+	public static final field Companion Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture$Companion;
+	public fun <init> (Lkotlin/jvm/functions/Function1;)V
+	public static final fun launchEnvironment (Ljava/util/Map;Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;)Ljava/util/Map;
+}
+
+public final class io/github/ketraterm/parser/api/TerminalProgramResumeCapture$Companion {
+	public final fun launchEnvironment (Ljava/util/Map;Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;)Ljava/util/Map;
+}
+
 public abstract interface class io/github/ketraterm/parser/spi/TerminalAsciiCommandSink : io/github/ketraterm/parser/spi/TerminalCommandSink {
 	public abstract fun writeAscii ([BII)V
 }
@@ -174,6 +184,20 @@ public abstract interface class io/github/ketraterm/parser/spi/TerminalCommandSi
 public final class io/github/ketraterm/parser/spi/TerminalCommandSink$DefaultImpls {
 	public static fun requestClipboard (Lio/github/ketraterm/parser/spi/TerminalCommandSink;Ljava/lang/String;Ljava/lang/String;)V
 	public static fun requestTerminalVersion (Lio/github/ketraterm/parser/spi/TerminalCommandSink;)V
+}
+
+public abstract interface class io/github/ketraterm/parser/spi/TerminalProgramResumeCommandSink {
+	public abstract fun getProgramResumeCapture ()Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;
+}
+
+public abstract interface class io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink : io/github/ketraterm/parser/spi/TerminalCommandSink {
+	public abstract fun queryProgramStatusSupport ()V
+	public abstract fun updateProgramStatus (Lio/github/ketraterm/protocol/TerminalProgramStatusUpdate;)V
+}
+
+public final class io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink$DefaultImpls {
+	public static fun requestClipboard (Lio/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink;Ljava/lang/String;Ljava/lang/String;)V
+	public static fun requestTerminalVersion (Lio/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink;)V
 }
 
 public abstract interface class io/github/ketraterm/parser/spi/TerminalProgressCommandSink : io/github/ketraterm/parser/spi/TerminalCommandSink {

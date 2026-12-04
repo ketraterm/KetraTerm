@@ -109,6 +109,8 @@ public class PtyConnector internal constructor(
     public val isAlive: Boolean
         get() = process.isAlive()
 
+    internal fun rootProcess(): ProcessHandle? = process.rootProcess()
+
     /**
      * Reads the Unix foreground process-group leader or uses the newest live descendant on Windows.
      * The Windows result is a heuristic and may identify a background child. Returns only a basename,

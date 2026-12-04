@@ -8,7 +8,7 @@ and the [changelog](../CHANGELOG.md). Entries here are not release commitments.
 
 | Owner | Remaining work |
 | --- | --- |
-| `TODO(host/profile)` | Persist and restore standalone window, tab, split, profile, and working-directory layouts. Running processes and historical output are not restored. |
+| `TODO(host/profile)` | Persist and restore standalone window, tab, split, profile, and working-directory layouts. Historical output restoration is also open. OSC 7577 can relaunch registered programs in fresh tabs. |
 | `TODO(host/profile)` | User-configurable standalone key sequences, modal key tables, and chained actions. Library shortcut maps do not provide this standalone configuration surface. |
 | `TODO(host/profile)` | A standalone command palette for discovering and invoking terminal and workspace actions. |
 | `TODO(host/profile)` | A standalone quick/drop-down terminal with platform-appropriate activation and focus handling. Ordinary terminal windows do not provide this workflow. |

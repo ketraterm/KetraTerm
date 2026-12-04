@@ -19,6 +19,7 @@ import io.github.ketraterm.host.HostEventSink
 import io.github.ketraterm.host.TerminalClipboardPromptEvent
 import io.github.ketraterm.host.TerminalClipboardReadRequest
 import io.github.ketraterm.host.TerminalClipboardWriteEvent
+import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.ShellIntegrationEvent
 import io.github.ketraterm.render.api.TerminalColorPalette
@@ -28,6 +29,7 @@ import io.github.ketraterm.session.TerminalSession
 
 internal class SessionHostEventBridge(
     private val listener: PtyEventListener,
+    override val programResumeCapture: TerminalProgramResumeCapture? = null,
 ) : HostEventSink,
     TerminalClipboardReader {
     private var attachedSession: TerminalSession? = null

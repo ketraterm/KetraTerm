@@ -163,6 +163,7 @@ internal class ParserState(
     // Zero limit means an unsupported family; do not collect its body.
     var payloadLimit: Int = minOf(maxPayload, ControlStringPolicy.MAX_PAYLOAD_BYTES)
     var payloadHeaderComplete: Boolean = false
+    var oscHeaderContainsIgnoredByte: Boolean = false
     var clipboardDataStart: Int = -1
 
     // -------------------------------------------------------------------------
@@ -187,6 +188,7 @@ internal class ParserState(
         payloadOverflowed = false
         payloadLimit = minOf(payloadBuffer.size, ControlStringPolicy.MAX_PAYLOAD_BYTES)
         payloadHeaderComplete = false
+        oscHeaderContainsIgnoredByte = false
         clipboardDataStart = -1
     }
 
