@@ -22,7 +22,7 @@
     <details class="site-navigation" open><summary>Menu</summary><nav aria-label="Library navigation"><a aria-current="true"  href="../README.html">Guides</a><a   href="../../modules.html">Modules</a><a   href="../../../../versions.html">API & versions</a><a   href="../../CHANGELOG.html">Changelog</a><a  class="nav-primary" href="../../README.html">Get started</a></nav></details>
     <button class="theme-toggle" type="button" aria-label="Switch to light theme">Light</button>
   </header>
-  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse library guides</summary><div><label class="search-label">Find a library guide<input type="search" data-doc-search placeholder="Search library docs" autocomplete="off" data-index="../../search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Start here</summary><a  href="../README.html">Documentation</a><a  href="../../README.html">Installation</a><a  href="../../modules.html">Module guides</a><a  href="../../CHANGELOG.html">Changelog</a></details><details open><summary>Capabilities</summary><a  href="../terminal-feature-map.html">Feature map</a><a  href="../features/terminal.html">Terminal</a><a  href="../features/shells.html">Shell integration</a><a  href="../features/desktop.html">Swing view & hosts</a><a  href="../features/completion.html">Completion</a><a  href="../features/embedding.html">Embedding</a><a  href="../terminal-feature-gap-map.html">Known limits</a></details><details open><summary>Embedding guides</summary><a  href="../library/configuration.html">Configuration</a><a  href="../library/compatibility.html">Compatibility</a><a  href="../library/render-ownership.html">Render ownership</a></details><details open><summary>Reference</summary><a aria-current="page" href="protocol.html">Protocols</a><a  href="notifications.html">Notifications</a><a  href="storage.html">Storage & privacy</a></details><details open><summary>Development</summary><a  href="../../ARCHITECTURE.html">Architecture</a><a  href="../../CONTRIBUTING.html">Contributing</a><a  href="../development/conformance-testing.html">Conformance testing</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../../../index.html">Library</a></li><li><span>Reference</span></li><li><span aria-current="page">Protocol limits and replies</span></li></ol></nav><div class="doc-version"><span>Development</span><a href="../../../../versions.html">All versions</a></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#csi-parameters">CSI parameters</a><a class="depth-2" href="#relative-cursor-aliases">Relative cursor aliases</a><a class="depth-2" href="#repeat-character">Repeat character</a><a class="depth-2" href="#osc-encoding">OSC encoding</a><a class="depth-2" href="#progress-reporting">Progress reporting</a><a class="depth-2" href="#pointer-shapes">Pointer shapes</a><a class="depth-2" href="#payload-limits">Payload limits</a><a class="depth-2" href="#query-allowlists">Query allowlists</a><a class="depth-2" href="#xtversion">XTVERSION</a><a class="depth-2" href="#xtgettcap">XTGETTCAP</a><a class="depth-2" href="#kitty-colors">Kitty colors</a><a class="depth-2" href="#color-stack">Color stack</a><a class="depth-2" href="#color-resets">Color resets</a><a class="depth-2" href="#change-reports">Change reports</a><a class="depth-2" href="#mode-status-reports">Mode status reports</a><a class="depth-2" href="#private-powershell-completion-metadata">Private PowerShell completion metadata</a><a class="depth-2" href="#private-fish-editor-buffer-confirmation">Private fish editor-buffer confirmation</a><a class="depth-2" href="#private-bash-command-inventory">Private Bash command inventory</a><a class="depth-2" href="#streaming-grapheme-placement">Streaming grapheme placement</a><a class="depth-2" href="#screen-to-history-clear">Screen-to-history clear</a></nav></details><div class="article-content"><div class="prose"><h1 id="protocol-limits-and-replies">Protocol limits and replies</h1>
+  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse library guides</summary><div><label class="search-label">Find a library guide<input type="search" data-doc-search placeholder="Search library docs" autocomplete="off" data-index="../../search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Start here</summary><a  href="../README.html">Documentation</a><a  href="../../README.html">Installation</a><a  href="../../modules.html">Module guides</a><a  href="../../CHANGELOG.html">Changelog</a></details><details open><summary>Capabilities</summary><a  href="../terminal-feature-map.html">Feature map</a><a  href="../features/terminal.html">Terminal</a><a  href="../features/shells.html">Shell integration</a><a  href="../features/desktop.html">Swing view & hosts</a><a  href="../features/completion.html">Completion</a><a  href="../features/embedding.html">Embedding</a><a  href="../terminal-feature-gap-map.html">Known limits</a></details><details open><summary>Embedding guides</summary><a  href="../library/configuration.html">Configuration</a><a  href="../library/compatibility.html">Compatibility</a><a  href="../library/render-ownership.html">Render ownership</a></details><details open><summary>Reference</summary><a aria-current="page" href="protocol.html">Protocols</a><a  href="notifications.html">Notifications</a><a  href="storage.html">Storage & privacy</a></details><details open><summary>Development</summary><a  href="../../ARCHITECTURE.html">Architecture</a><a  href="../../CONTRIBUTING.html">Contributing</a><a  href="../development/conformance-testing.html">Conformance testing</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../../../index.html">Library</a></li><li><span>Reference</span></li><li><span aria-current="page">Protocol limits and replies</span></li></ol></nav><div class="doc-version"><span>Development</span><a href="../../../../versions.html">All versions</a></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#csi-parameters">CSI parameters</a><a class="depth-2" href="#relative-cursor-aliases">Relative cursor aliases</a><a class="depth-2" href="#repeat-character">Repeat character</a><a class="depth-2" href="#osc-encoding">OSC encoding</a><a class="depth-2" href="#progress-reporting">Progress reporting</a><a class="depth-2" href="#pointer-shapes">Pointer shapes</a><a class="depth-2" href="#program-status">Program status</a><a class="depth-2" href="#program-resume">Program resume</a><a class="depth-2" href="#payload-limits">Payload limits</a><a class="depth-2" href="#query-allowlists">Query allowlists</a><a class="depth-2" href="#xtversion">XTVERSION</a><a class="depth-2" href="#xtgettcap">XTGETTCAP</a><a class="depth-2" href="#kitty-colors">Kitty colors</a><a class="depth-2" href="#color-stack">Color stack</a><a class="depth-2" href="#color-resets">Color resets</a><a class="depth-2" href="#change-reports">Change reports</a><a class="depth-2" href="#mode-status-reports">Mode status reports</a><a class="depth-2" href="#private-powershell-completion-metadata">Private PowerShell completion metadata</a><a class="depth-2" href="#private-fish-editor-buffer-confirmation">Private fish editor-buffer confirmation</a><a class="depth-2" href="#private-bash-command-inventory">Private Bash command inventory</a><a class="depth-2" href="#streaming-grapheme-placement">Streaming grapheme placement</a><a class="depth-2" href="#screen-to-history-clear">Screen-to-history clear</a></nav></details><div class="article-content"><div class="prose"><h1 id="protocol-limits-and-replies">Protocol limits and replies</h1>
 <p>This reference records boundary behavior for parser and host implementers.
 For a capability overview, see <a href="../features/terminal.html">terminal features</a>.</p>
 <h2 id="csi-parameters">CSI parameters</h2>
@@ -234,6 +234,39 @@ permission. Activatable links and prompt actions can override the application
 pointer. See <a href="https://ghostty.org/docs/vt/osc/22">Ghostty&#39;s basic command</a>, the
 <a href="https://sw.kovidgoyal.net/kitty/pointer-shapes/">Kitty specification</a>, and
 <a href="../terminal-feature-gap-map.html#optional-protocol-work">remaining extensions</a>.</p>
+<h2 id="program-status">Program status</h2>
+<p>Programs can report idle, working, blocked, done, or error through OSC 7501.
+The <a href="https://www.superlogical.com/rex/docs/build/program-status">Program Status Protocol</a>
+defines optional blocked reasons, progress, application IDs, and Base64 UTF-8
+titles and messages. Unknown fields are ignored. Updates replace whole records
+at a root or slash-delimited ID. Clearing a record also clears its descendants.
+Records carry the nearest ancestor&#39;s application ID when they lack their own.</p>
+<p>Each session retains up to 256 records and evicts the least recently updated
+record at capacity. Prompt start (OSC 133 A) and process exit clear idle,
+working, and blocked records. Done and error survive both. RIS clears all
+records. DECSTR and screen changes preserve them.</p>
+<p><code>HostPolicy.progressPolicy</code> governs report acceptance and clears retained
+status when revoked. The fixed discovery reply to <code>OSC 7501 ; ? ST</code> also
+requires terminal-response permission. The reply contains no report data.
+Decoded titles and messages must be valid UTF-8 without C0, DEL, or C1 controls.
+Hosts must present report text as plain text. The standalone app strips
+invisible formatting controls from status tooltips and accessible descriptions.</p>
+<h2 id="program-resume">Program resume</h2>
+<p><a href="https://www.superlogical.com/rex/docs/build/program-resume">OSC 7577 Program Resume</a>
+reports an argument vector and optional working directory for a local program.
+Embedded PTY hosts opt in with <code>PtyOptions.programResumeReports</code>. The workspace
+exposes the same option when opening a local tab. Each enabled PTY gets a fresh
+<code>OSC7577_TOKEN</code> in its child environment.</p>
+<p>The parser authenticates the exact report bytes before interpreting fields.
+Reports outside the 60-second timestamp window or older than the last update
+for an owner are ignored. An authenticated clear or rejected command retires
+that owner&#39;s record. Each report may carry up to 64 arguments. OSC 7577
+produces no terminal reply.</p>
+<p>The standalone records the latest accepted command for each pane in private
+local storage. Closing a pane or ending its owning process retires the record.
+Quitting the application preserves live records for the next launch. Users
+choose which commands to resume. Each new PTY starts the approved executable
+directly with its saved arguments and working directory.</p>
 <h2 id="payload-limits">Payload limits</h2>
 <p>OSC/DCS limits count collected bytes, including family headers/separators and
 excluding introducers, terminators, and ignored control bytes. Graphics APC uses
@@ -260,6 +293,14 @@ separate header and payload budgets.</p>
 <tr>
 <td>Color stack 30001/30101</td>
 <td>6 bytes, including the command number and optional empty semicolon.</td>
+</tr>
+<tr>
+<td>Program status 7501</td>
+<td>4,096 wire bytes including the introducer, terminator, and control bytes. Encoded title and message limits are 256 and 2,732 bytes, with decoded limits of 192 and 2,048 bytes.</td>
+</tr>
+<tr>
+<td>Program resume 7577</td>
+<td>4,096 wire bytes including the introducer, terminator, and control bytes.</td>
 </tr>
 <tr>
 <td>DECRQSS</td>
@@ -319,6 +360,10 @@ text, or requests completion by itself; it adds no terminal-response allowlist e
 <tr>
 <td>Kitty graphics (APC G)</td>
 <td>Identified inline RGB/RGBA and PNG requests, including zlib transfers, validate actual data before success; unsupported formats/media/actions return fixed <code>ENOTSUP</code> errors. Queries require nonzero <code>i</code>. Quiet flags and terminal-response permission govern every reply; no window-manipulation permission is required.</td>
+</tr>
+<tr>
+<td>Program status (OSC 7501)</td>
+<td>A supporting host with progress and terminal-response permissions replies with <code>OSC 7501 ; ? ST</code> in sequence order.</td>
 </tr>
 <tr>
 <td>Device identity</td>
@@ -552,9 +597,9 @@ Direct core callers enforce host permission themselves. Query handling neither
 executes advertised templates nor changes grid, cursor, modes, or attributes.</p>
 <p>Protocol references: <a href="https://invisible-island.net/xterm/ctlseqs/ctlseqs.html">xterm</a>,
 <a href="https://github.com/kovidgoyal/kitty/blob/master/kitty/terminfo.py">Kitty responder</a>.
-The <a href="https://github.com/ketraterm/KetraTerm/blob/9a3e4df73e836fa4dd3bf47645b10d04a8c0403a/ketraterm-host/src/test/resources/xtgettcap/README.md">ncurses fixtures</a>
+The <a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/ketraterm-host/src/test/resources/xtgettcap/README.md">ncurses fixtures</a>
 verify template expansion and resulting terminal behavior without native test dependencies.
-The <a href="https://github.com/ketraterm/KetraTerm/blob/9a3e4df73e836fa4dd3bf47645b10d04a8c0403a/ketraterm-session/src/test/resources/xtgettcap/README.md">keyboard fixtures</a>
+The <a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/ketraterm-session/src/test/resources/xtgettcap/README.md">keyboard fixtures</a>
 pin Vim&#39;s query list and verify advertised values against actual input encoder output.</p>
 <h2 id="kitty-colors">Kitty colors</h2>
 <p><code>OSC 21;key=value;… ST</code> processes fields in order and combines query results
@@ -928,7 +973,7 @@ Protection does not prevent this ordinary erase. The selective form <code>CSI ? 
 is unsupported and ignored. Colon subparameters and extra parameters on ED 22
 are rejected without erasing or admitting history.</p>
 <p>Reference: <a href="https://sw.kovidgoyal.net/kitty/misc-protocol/#an-escape-code-to-move-the-contents-of-the-screen-into-the-scrollback">Kitty&#39;s screen-to-scrollback extension</a>.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/9a3e4df73e836fa4dd3bf47645b10d04a8c0403a/docs/reference/protocol.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/docs/reference/protocol.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../../../index.html"><img class="brand-mark" src="../../../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>

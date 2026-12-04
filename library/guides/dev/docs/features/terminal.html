@@ -230,6 +230,14 @@ defines event and encoding behavior.</p>
 <td>OSC 9;4 normal, error, indeterminate, warning and hidden states, with retained session observation; <a href="../reference/protocol.html#progress-reporting">contract</a>.</td>
 </tr>
 <tr>
+<td>Program status</td>
+<td>OSC 7501 capability discovery and bounded per-session records for idle, working, blocked, done, and error states. <a href="../reference/protocol.html#program-status">Protocol and lifetime</a>.</td>
+</tr>
+<tr>
+<td>Program resume</td>
+<td>OSC 7577 authenticated resume reports for opted-in local PTYs. <a href="../reference/protocol.html#program-resume">Protocol and lifetime</a>.</td>
+</tr>
+<tr>
 <td>Bell</td>
 <td>BEL events and retained urgency/pop-on-bell modes for host handling.</td>
 </tr>
@@ -259,7 +267,7 @@ defines event and encoding behavior.</p>
 </tr>
 <tr>
 <td>Kitty graphics</td>
-<td>Inline RGB/RGBA and PNG, bounded zlib/chunked uploads, queries, ordinary cropped/scaled placements, deletion, screen lifecycle and Swing rendering. Session decoding preserves stream order while frame reads and ordinary input remain available; bounded raster reuse covers scrolling out of view and back. <a href="https://github.com/ketraterm/KetraTerm/blob/9a3e4df73e836fa4dd3bf47645b10d04a8c0403a/tools/kitty-graphics/README.md#real-application-smoke-tests">Real application verification</a>. <a href="../../ketraterm-pty/docs/pty4j-backend-limitations.html#windows-graphics-cursor-desynchronization">Windows backend caveats</a>. <a href="../terminal-feature-gap-map.html#optional-protocol-work">Remaining extensions</a>.</td>
+<td>Inline RGB/RGBA and PNG, bounded zlib/chunked uploads, queries, ordinary cropped/scaled placements, deletion, screen lifecycle and Swing rendering. Session decoding preserves stream order while frame reads and ordinary input remain available; bounded raster reuse covers scrolling out of view and back. <a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/tools/kitty-graphics/README.md#real-application-smoke-tests">Real application verification</a>. <a href="../../ketraterm-pty/docs/pty4j-backend-limitations.html#windows-graphics-cursor-desynchronization">Windows backend caveats</a>. <a href="../terminal-feature-gap-map.html#optional-protocol-work">Remaining extensions</a>.</td>
 </tr>
 <tr>
 <td>Custom OSC</td>
@@ -276,7 +284,7 @@ checks apply to all output in a session, including remote programs.</p>
 <p>See the <a href="../reference/protocol.html">protocol reference</a> for collection
 limits and query allowlists, and the <a href="../terminal-feature-gap-map.html">gap map</a>
 for unsupported protocols.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/9a3e4df73e836fa4dd3bf47645b10d04a8c0403a/docs/features/terminal.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/docs/features/terminal.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../../../index.html"><img class="brand-mark" src="../../../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>

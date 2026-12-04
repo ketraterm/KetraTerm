@@ -73,6 +73,10 @@ shared <code>TERM</code> and <code>COLORTERM</code> identity. Replacing <code>en
 complete child environment; missing variables are not added afterward.</p>
 <p>Configure <code>inputPolicy</code> for encoding choices; product key bindings belong in
 the consuming UI.</p>
+<p>Set <code>programResumeReports</code> to receive authenticated local OSC 7577 records.
+The PTY session factory sets a fresh token for each participating child. Keep
+the callback short and hand persistence and launch decisions to the host.
+See <a href="../docs/reference/protocol.html#program-resume">Program Resume</a>.</p>
 <h2 id="host-events">Host events</h2>
 <p><code>PtyEventListener</code> receives titles, bells, palette changes, and host requests.
 Delegate to <code>PtyEventListener.NONE</code> to override only the callbacks you need.
@@ -126,7 +130,7 @@ Windows graphics cursor desynchronization, and verified upstream evidence.</li>
 threads, failure, shutdown, resizing, and native test requirements.</li>
 <li><a href="Module.html">Module ownership</a>: implementation components and dependencies.</li>
 </ul>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/9a3e4df73e836fa4dd3bf47645b10d04a8c0403a/ketraterm-pty/README.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/ketraterm-pty/README.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../../index.html"><img class="brand-mark" src="../../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>
