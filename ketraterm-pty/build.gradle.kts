@@ -35,6 +35,7 @@ dependencies {
         exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
     }
     implementation("net.java.dev.jna:jna:5.19.1")
+    implementation("net.java.dev.jna:jna-platform:5.19.1")
 
     testImplementation(kotlin("test"))
     testImplementation(project(":ketraterm-shell-integration"))

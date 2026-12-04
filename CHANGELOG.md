@@ -24,6 +24,9 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 
 ### Fixed
 
+- Complete Windows ConPTY shutdown when a pending output read holds up pipe
+  closure after the child exits.
+
 - Preserve modifiers on Enter, Tab, and Backspace in Kitty disambiguation mode.
   Unmodified presses and repeats use their legacy bytes unless the application
   requests all keys as escape codes. Plain Backspace honors DECBKM, and requesting
