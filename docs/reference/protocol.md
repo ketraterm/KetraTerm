@@ -66,15 +66,25 @@ Built-in OSC commands use UTF-8. There is no locale encoding fallback or raw
 | Color resets (104/110/111/112) | ASCII decimal indices or an empty payload; non-ASCII input rejects the complete reset. |
 | Color stack (30001/30101) | Bare command or an empty semicolon; nonempty arguments reject the command. |
 | Hyperlinks (8) | Strict UTF-8; malformed or completed oversized commands end active link context without changing retained links. |
-| Clipboard (52) | ASCII envelope and strict Base64/UTF-8 text; invalid payloads are rejected before consent or access. |
+| Clipboard (52 and 1337 Copy) | ASCII envelope and Base64-encoded UTF-8 text. Invalid payloads are rejected before consent or access. |
 | Progress (9;4) | ASCII decimal fields; malformed envelopes preserve prior progress and never become notifications. |
 | Pointer shape (22) | Exact ASCII CSS names from the supported subset, optionally prefixed with `=`; empty name restores host defaults. Unknown or malformed names leave state unchanged. |
 
 BEL or `ESC \` completes OSC. CAN/SUB, reset, and EOF discard unfinished commands.
-Other C0 controls and DEL are ignored inside OSC. Unknown numeric commands are
+Ordinary OSC commands ignore other C0 controls and DEL. OSC 1337 Copy rejects them. Unknown numeric commands are
 ignored unless a custom handler is installed. Recovery preserves later commands.
 Host title/notification limits count UTF-16 code units and avoid splitting a valid
 surrogate pair; they do not guarantee grapheme-boundary truncation.
+
+## Clipboard writes
+
+[iTerm2 OSC 1337 Copy](https://iterm2.com/documentation-escape-codes.html)
+writes Base64-encoded UTF-8 text to the general clipboard using `OSC 1337 ; Copy=:data ST`.
+An empty payload requests an empty clipboard string. The existing OSC 52 write
+policy controls permission, decoded size, and auditing for both envelopes.
+OSC 52 handles clipboard queries. OSC 1337 Copy sends no terminal reply.
+The parser reserves the OSC 1337 `Copy` subcommand
+and leaves other OSC 1337 subcommands available to custom handlers.
 
 ## Progress reporting
 
@@ -225,7 +235,7 @@ separate header and payload budgets.
 | DECRQSS | 64 bytes. |
 | XTGETTCAP | 4,096 bytes. |
 | Custom OSC | 4,096 bytes by default; configurable full-envelope limit, with a separate 4,096-byte header limit. |
-| OSC 52 | Ordinary 4,096-byte limit; eligible writes use a budget derived from the active decoded-text limit. |
+| OSC 52 and OSC 1337 Copy | Ordinary 4,096-byte limit. Eligible writes use a budget derived from the active decoded-text limit. |
 | Graphics APC | Separate header, encoded-chunk and decoded-transfer bounds; see [graphics collection](../../ketraterm-parser/docs/ansi-fsm-specification.md#graphics-apc-collection) and [resource limits](../development/kitty-graphics-contract.md#resource-limits). |
 
 Overflow stops collection and consumes through termination/cancellation without

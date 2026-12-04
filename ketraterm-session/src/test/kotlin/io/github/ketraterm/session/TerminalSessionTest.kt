@@ -1020,8 +1020,9 @@ class TerminalSessionTest {
             }
         }
 
-    @Test
-    fun `clipboard decoded boundary is enforced before callbacks and malformed large transfers recover`() =
+    @ParameterizedTest
+    @ValueSource(strings = ["52;c;", "1337;Copy=:"])
+    fun `clipboard decoded boundary is enforced before callbacks and malformed large transfers recover`(envelope: String) =
         runTest {
             val connector = MockConnector()
             val events = RecordingHostEvents()
@@ -1045,7 +1046,7 @@ class TerminalSessionTest {
                     session.start(10, 3)
                     for (count in intArrayOf(8191, 8192, 8193, 8194)) {
                         val encoded = Base64.getEncoder().encodeToString(ByteArray(count) { 'a'.code.toByte() })
-                        connector.feedFromHost("\u001B]52;c;$encoded\u0007".ascii())
+                        connector.feedFromHost("\u001B]$envelope$encoded\u0007".ascii())
                     }
                     assertEquals(listOf("a".repeat(8191), "a".repeat(8192)), events.clipboardWrites.map { it.text })
                     // 8193 shares a Base64-size bucket with 8192; 8194 exceeds the parser's encoded budget.
@@ -1059,18 +1060,19 @@ class TerminalSessionTest {
                     )
                     val invalidUtf8 = ByteArray(6000) { 'a'.code.toByte() }.also { it[it.lastIndex] = 0xFF.toByte() }
                     for (encoded in listOf(Base64.getEncoder().encodeToString(invalidUtf8), "YWFh".repeat(1500) + "!")) {
-                        connector.feedFromHost("\u001B]52;c;$encoded\u0007".ascii())
+                        connector.feedFromHost("\u001B]$envelope$encoded\u0007".ascii())
                         assertEquals(TerminalClipboardDecision.DENIED_MALFORMED_PAYLOAD, events.clipboardAudits.last().decision)
                     }
                     assertEquals(2, events.clipboardWrites.size)
-                    connector.feedFromHost("\u001B]52;c;Yg\u0007\u001B]52;c;\u0007".ascii())
+                    connector.feedFromHost("\u001B]${envelope}Yg\u0007\u001B]$envelope\u0007".ascii())
                     assertEquals(listOf("b", ""), events.clipboardWrites.takeLast(2).map { it.text })
                     assertTrue(events.clipboardPrompts.isEmpty())
                 }
         }
 
-    @Test
-    fun `inflight clipboard writes recheck changed permissions and decoded limits`() =
+    @ParameterizedTest
+    @ValueSource(strings = ["52;c;", "1337;Copy=:"])
+    fun `inflight clipboard writes recheck changed permissions and decoded limits`(envelope: String) =
         runTest {
             val original =
                 HostPolicy(
@@ -1101,14 +1103,14 @@ class TerminalSessionTest {
                         ioDispatcher = UnconfinedTestDispatcher(),
                     ).use { session ->
                         session.start(10, 3)
-                        connector.feedFromHost(("\u001B]52;c;" + "YWFh".repeat(2048)).ascii())
+                        connector.feedFromHost(("\u001B]$envelope" + "YWFh".repeat(2048)).ascii())
                         session.setHostPolicy(updated)
                         connector.feedFromHost("\u0007".ascii())
                         assertEquals(expected, events.clipboardAudits.single().decision)
                         assertTrue(events.clipboardWrites.isEmpty())
                         assertTrue(events.clipboardPrompts.isEmpty())
                         session.setHostPolicy(original)
-                        connector.feedFromHost(("\u001B]52;c;" + "YWFh".repeat(2048) + "\u0007").ascii())
+                        connector.feedFromHost(("\u001B]$envelope" + "YWFh".repeat(2048) + "\u0007").ascii())
                         assertEquals("aaa".repeat(2048), events.clipboardWrites.single().text)
                     }
             }

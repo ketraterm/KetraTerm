@@ -90,6 +90,8 @@ they are not release commitments.
 | `TODO(parser/core/policy)` | xterm XTCHECKSUM extensions beyond the implemented base VT420 checksum. |
 | `TODO(parser)` | Additional ISO 2022 national replacement sets: UK, Dutch, Finnish, French, German, Italian, Norwegian/Danish, Spanish, Swedish, Swiss, and Portuguese. |
 | `TODO(host/profile)` | Built-in desktop OSC 52 writes to primary/secondary selections and cut buffers, and reads from secondary selections and cut buffers. Library callbacks already expose selection-aware requests; custom hosts can implement these destinations. |
+| `TODO(parser/host/session/ui/host/profile/policy)` | Kitty OSC 5522 clipboard transfers, including MIME types and protocol replies. [OSC 52 and OSC 1337 Copy](reference/protocol.md#clipboard-writes) already handle text writes. |
+| `TODO(core/host/session/input/ui/policy)` | Kitty mode 5522 paste events routed from explicit paste actions, with one-time authorization for the corresponding clipboard read. |
 
 ## Accepted limitations
 

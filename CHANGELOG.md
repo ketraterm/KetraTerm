@@ -13,6 +13,7 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 
 ### Improvements
 
+- Accept iTerm2 OSC 1337 Copy text writes through the existing clipboard policy.
 - Support Java 21 and Kotlin 2.3.20 as the minimum versions for library consumers.
 - Accept authenticated OSC 7577 program resume reports in opted-in local PTYs.
 - Expose OSC 7501 program status through retained session records and workspace

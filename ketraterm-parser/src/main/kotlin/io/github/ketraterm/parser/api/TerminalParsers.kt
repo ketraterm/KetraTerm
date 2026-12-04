@@ -35,7 +35,7 @@ public object TerminalParsers {
      *
      * @param sink The command sink where parsed terminal commands will be delivered.
      * @param clipboardWriteLimitBytes Supplies the permitted decoded-byte budget when OSC 52
-     * write data starts. Zero keeps the ordinary 4 KiB envelope bound. A positive budget
+     * or OSC 1337 Copy write data starts. Zero keeps the ordinary 4 KiB envelope bound. A positive budget
      * permits bounded, temporary Base64 collection beyond that bound; it does not authorize
      * a clipboard operation. The sink must validate the complete data and current permission.
      * The callback runs synchronously at most once per write and must return a nonnegative value.

@@ -20,7 +20,8 @@ package io.github.ketraterm.parser.api
  *
  * The host owns this handler and its protocol, decoding, permissions, and resource cleanup.
  * The parser retains the handler for its lifetime. It never closes it.
- * Supported command numbers never reach this handler, including malformed or denied requests.
+ * Built-in commands never reach this handler, including malformed or denied requests.
+ * OSC 1337 reserves the `Copy` subcommand and forwards other subcommands.
  * Future parser versions can support more commands and thus remove them from this route.
  *
  * The callback runs synchronously on the parser caller's thread, after preceding commands and before later bytes.

@@ -991,7 +991,7 @@ public class HostCommandAdapter
         }
 
         /**
-         * Current decoded-byte budget for collecting larger OSC 52 writes. Denied writes
+         * Current decoded-byte budget for collecting larger OSC 52 and OSC 1337 Copy writes. Denied writes
          * return zero, retaining the parser's ordinary envelope bound and small-request auditing.
          * This does not authorize execution: [requestClipboard] rechecks the current policy.
          */

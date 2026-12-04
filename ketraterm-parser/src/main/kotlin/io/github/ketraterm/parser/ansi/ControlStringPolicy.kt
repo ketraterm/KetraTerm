@@ -19,7 +19,7 @@ package io.github.ketraterm.parser.ansi
  * Ordinary resource ceilings for collected OSC/DCS bytes, including family prefixes
  * and separators, excluding introducers, terminators, and controls ignored by the FSM.
  * These are parser compatibility rules, independent of host permission/decoded-size limits.
- * Eligible OSC 52 writes may use [clipboardLimit] with a host-supplied decoded-byte budget.
+ * Eligible clipboard writes may use [clipboardLimit] with a host-supplied decoded-byte budget.
  */
 internal object ControlStringPolicy {
     const val MAX_PAYLOAD_BYTES: Int = 4096
@@ -28,11 +28,25 @@ internal object ControlStringPolicy {
     const val MAX_POINTER_SHAPE_BYTES: Int = 32
     const val MAX_COLOR_STACK_BYTES: Int = 6
 
+    const val ITERM2_COMMAND: Int = 1337
+    const val ITERM2_COPY_KEY: String = "Copy="
     const val PROGRAM_STATUS_COMMAND: Int = 7501
     const val PROGRAM_RESUME_COMMAND: Int = 7577
     const val MAX_STRICT_OSC_WIRE_BYTES: Int = 4096
 
-    fun isStrictOsc(command: Int): Boolean = command == PROGRAM_STATUS_COMMAND || command == PROGRAM_RESUME_COMMAND
+    fun hasStrictOscWireLimit(command: Int): Boolean = command == PROGRAM_STATUS_COMMAND || command == PROGRAM_RESUME_COMMAND
+
+    fun matchesITerm2CopyKey(
+        payload: ByteArray,
+        start: Int,
+        end: Int,
+    ): Boolean {
+        if (end - start < ITERM2_COPY_KEY.length) return false
+        for (index in ITERM2_COPY_KEY.indices) {
+            if (payload[start + index].toInt() != ITERM2_COPY_KEY[index].code) return false
+        }
+        return true
+    }
 
     /** Includes actual envelope overhead; Long arithmetic prevents a host budget from wrapping. */
     fun clipboardLimit(
@@ -54,7 +68,7 @@ internal object ControlStringPolicy {
             // Reserve two bytes for the introducer and one for BEL. ST is checked at dispatch.
             PROGRAM_STATUS_COMMAND, PROGRAM_RESUME_COMMAND -> MAX_STRICT_OSC_WIRE_BYTES - 3
             30001, 30101 -> MAX_COLOR_STACK_BYTES
-            0, 1, 2, 4, 7, 8, 9, 21, 52, 104, 133, 777 -> MAX_PAYLOAD_BYTES
+            0, 1, 2, 4, 7, 8, 9, 21, 52, 104, 133, 777, ITERM2_COMMAND -> MAX_PAYLOAD_BYTES
             // Three implemented dynamic-color targets, with room for color syntax and whitespace.
             10, 11, 12, 110, 111, 112 -> MAX_DYNAMIC_COLOR_BYTES
             else -> if (command >= 0) customPayloadLimitBytes else 0
