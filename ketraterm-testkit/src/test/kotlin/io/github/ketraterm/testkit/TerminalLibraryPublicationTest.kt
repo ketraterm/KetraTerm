@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.json.JsonMapper
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.lang.classfile.ClassFile
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
@@ -42,6 +43,7 @@ class TerminalLibraryPublicationTest {
         val entryPoints = System.getProperty("publication.entryPoints").split(',').toSet()
         val dependencies = libraries + entryPoints
         val version = System.getProperty("publication.version")
+        val minimumJavaVersion = System.getProperty("publication.minimumJavaVersion").toInt()
         val signed = System.getProperty("publication.signed").toBoolean()
         val repository = Path.of(System.getProperty("publication.repository"), "io", "github", "ketraterm")
         assertEquals(
@@ -83,6 +85,16 @@ class TerminalLibraryPublicationTest {
             assertEquals(name, module.path("component").path("module").asText())
             assertEquals(version, module.path("component").path("version").asText())
             val variants = module.path("variants")
+            if (name in dependencies) {
+                for (variantName in listOf("apiElements", "runtimeElements")) {
+                    val variant = variants.single { it.path("name").asText() == variantName }
+                    assertEquals(
+                        minimumJavaVersion,
+                        variant.path("attributes").path("org.gradle.jvm.version").asInt(),
+                        "$name $variantName",
+                    )
+                }
+            }
             for (variant in variants) {
                 for (publishedFile in variant.path("files")) {
                     val logicalName = publishedFile.path("name").asText()
@@ -143,10 +155,14 @@ class TerminalLibraryPublicationTest {
             } else {
                 verifyJar(files.single { it.name.endsWith("-sources.jar") }, ".kt")
                 verifyJar(files.single { it.name.endsWith("-javadoc.jar") }, ".html")
-                verifyJar(
-                    files.single { it.name.endsWith(".jar") && !it.name.endsWith("-sources.jar") && !it.name.endsWith("-javadoc.jar") },
-                    ".class",
-                )
+                val binary =
+                    files.single {
+                        it.name.endsWith(".jar") &&
+                            !it.name.endsWith("-sources.jar") &&
+                            !it.name.endsWith("-javadoc.jar")
+                    }
+                verifyJar(binary, ".class")
+                verifyClassFileVersions(binary)
             }
             val artifacts = files.filter { it.name.endsWith(".jar") || it.name.endsWith(".pom") || it.name.endsWith(".module") }
             for (artifact in artifacts) {
@@ -204,6 +220,16 @@ class TerminalLibraryPublicationTest {
             digest(file, algorithm),
             "Invalid $algorithm checksum for $file",
         )
+    }
+
+    private fun verifyClassFileVersions(file: Path) {
+        val parser = ClassFile.of()
+        ZipFile(file.toFile()).use { jar ->
+            for (entry in jar.entries().asSequence().filter { it.name.endsWith(".class") }) {
+                val version = jar.getInputStream(entry).use { parser.parse(it.readAllBytes()).majorVersion() }
+                assertTrue(version <= ClassFile.JAVA_21_VERSION, "$file!/${entry.name} requires class file version $version")
+            }
+        }
     }
 
     private fun digest(

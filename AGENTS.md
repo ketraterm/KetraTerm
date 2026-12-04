@@ -1,6 +1,6 @@
 # Terminal Pipeline Agent Guide
 
-KetraTerm is a modern, secure terminal pipeline for Kotlin/JVM 25. It targets
+KetraTerm is a modern, secure terminal pipeline for Kotlin/JVM. It targets
 contemporary shells and TUIs, not literal xterm parity.
 
 Before changing a module, read its nearest `AGENTS.md`. This root file defines

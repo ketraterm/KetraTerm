@@ -298,6 +298,8 @@ tasks.test {
 }
 
 val consumerFixtureDirectory = layout.buildDirectory.dir("published-consumers")
+val minimumJavaVersion = rootProject.extra["minimumJavaVersion"] as Int
+val minimumKotlinVersion = rootProject.extra["minimumKotlinVersion"] as String
 
 // Nested builds share the fixture's project caches, outputs, and retained-client runtimes.
 abstract class PublishedConsumerFixture : BuildService<BuildServiceParameters.None>
@@ -347,6 +349,7 @@ fun JavaExec.configureConsumerBuild(
         org.jetbrains.kotlin.gradle.plugin
             .getKotlinPluginVersion(logger),
     releasedLibraryVersion: String? = null,
+    consumerJavaVersion: Int = 25,
 ) {
     dependsOn(preparePublishedConsumers)
     if (releasedLibraryVersion == null) dependsOn(rootProject.tasks.named("prepareLibraryPublicationRepository"))
@@ -376,12 +379,14 @@ fun JavaExec.configureConsumerBuild(
         "--no-daemon",
         "--max-workers=2",
         "-PkotlinVersion=$kotlinCompilerVersion",
+        "-PconsumerJavaVersion=$consumerJavaVersion",
         "-PlibraryVersion=${releasedLibraryVersion ?: project.version}",
         "-PlibraryRepository=$libraryRepository",
         "-PmetadataMode=$metadata",
         "-PsupportedLibraryNames=${(rootProject.extra["publishedDependencyNames"] as Set<*>).joinToString(",")}",
         verificationTask,
     )
+    if (gradle.startParameter.isOffline) args("--offline")
 }
 
 tasks.register<Test>("publicationVerificationTest") {
@@ -400,6 +405,7 @@ tasks.register<Test>("publicationVerificationTest") {
     systemProperty("publication.version", project.version.toString())
     systemProperty("publication.libraries", (rootProject.extra["publishedLibraryNames"] as Set<*>).joinToString(","))
     systemProperty("publication.entryPoints", (rootProject.extra["publishedEntryPointNames"] as Set<*>).joinToString(","))
+    systemProperty("publication.minimumJavaVersion", minimumJavaVersion)
     systemProperty(
         "publication.signed",
         providers.gradleProperty("signingInMemoryKey").isPresent || providers.environmentVariable("RELEASE").getOrElse("false") == "true",
@@ -414,7 +420,7 @@ val verifyPublishedConsumers =
                 group = "verification"
                 description = "Compiles and runs isolated Kotlin/Java consumers using $metadata publication metadata."
                 if (minimumCompiler) {
-                    configureConsumerBuild(metadata, "check", "2.4.0")
+                    configureConsumerBuild(metadata, "check", minimumKotlinVersion, consumerJavaVersion = minimumJavaVersion)
                 } else {
                     configureConsumerBuild(metadata, "check")
                 }

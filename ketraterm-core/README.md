@@ -1,6 +1,6 @@
 # KetraTerm Core (`:ketraterm-core`)
 
-Headless terminal state for Kotlin/JVM 25. Core owns the grid, cursor, margins,
+Headless terminal state for Java 21 and newer. Core owns the grid, cursor, margins,
 scrollback, cell attributes, terminal modes, and Unicode cell-width policy. It
 accepts semantic operations; escape-sequence parsing belongs to
 [`ketraterm-parser`](../ketraterm-parser/README.md) and

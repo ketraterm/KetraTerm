@@ -7,8 +7,8 @@ directory; source-project substitution and testkit's classpath are not used.
 The parent build serializes all invocations of this shared fixture, including
 source checks and retained-client runtime preparation, even under `--parallel`.
 
-Run from the repository root with a full JDK 25 installation or configured JDK 25
-toolchain. The repository wrapper is reused; use `gradlew.bat` on Windows.
+Run from the repository root with JDK 25. The minimum-version fixtures use a
+Java 21 toolchain, which Gradle can provision. Use `gradlew.bat` on Windows.
 Dependency resolution needs access to the configured Gradle/Maven repositories
 unless those artifacts are cached. These checks need no Node.js, native PTY,
 window system, or IDE installation: Swing runs headlessly and PTY callers use an
@@ -29,15 +29,15 @@ Swing dependency entry points through one declared KetraTerm dependency per
 project. The fixture must not repair a missing export by declaring additional
 library dependencies. Kotlin and Java callers compile and run in four combinations:
 
-| Compiler | Resolution metadata |
-| --- | --- |
-| Current root Kotlin plugin version | Gradle module metadata |
-| Current root Kotlin plugin version | POM only |
-| Kotlin 2.4.0 | Gradle module metadata |
-| Kotlin 2.4.0 | POM only |
+| JDK | Kotlin compiler and stdlib | Resolution metadata |
+| --- | --- | --- |
+| 25 | Current root Kotlin plugin version | Gradle module metadata |
+| 25 | Current root Kotlin plugin version | POM only |
+| 21 | 2.3.20 | Gradle module metadata |
+| 21 | 2.3.20 | POM only |
 
 POM-only cases disable Gradle metadata redirection. Outputs are separated by
-compiler and metadata mode. KetraTerm coordinates resolve exclusively from
+JDK, compiler, and metadata mode. KetraTerm coordinates resolve exclusively from
 `build/library-publication-repository`; third-party libraries resolve from Maven
 Central. The parent build stages the actual Maven publications, including
 snapshot metadata, before invoking the fixture. These tasks do not upload to a

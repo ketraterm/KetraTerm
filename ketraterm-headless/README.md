@@ -7,7 +7,7 @@ The complete pipeline, including PNG graphics decoding, works without AWT, Swing
 `java.desktop`, or a frontend. Render resources expose immutable ARGB pixels for
 hosts that supply presentation.
 
-The libraries require Java 25. See [library compatibility](../docs/library/compatibility.md)
+The libraries require Java 21 or newer. See [library compatibility](../docs/library/compatibility.md)
 for compiler and runtime requirements.
 
 ## Installation
