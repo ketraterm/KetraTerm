@@ -33,17 +33,38 @@ package io.github.ketraterm.host
  * @property readPermission policy for clipboard read/query requests. This
  * defaults to deny because read responses can exfiltrate user clipboard data.
  * Queries must also pass the selection allowlist and [HostPolicy.terminalResponsePolicy].
- * @property maxDecodedBytes maximum raw UTF-8 clipboard payload size for reads
- * and writes. Session output storage also bounds the complete encoded reply.
+ * @property maxDecodedBytes raw size limit for clipboard reads and text writes.
+ * Session output storage also bounds the complete encoded reply.
+ * @property maxMimeWriteBytes aggregate decoded size limit for OSC 5522 writes.
  */
 public data class TerminalClipboardPolicy(
     val writePermission: TerminalClipboardPermission = TerminalClipboardPermission.DENY,
     val readPermission: TerminalClipboardPermission = TerminalClipboardPermission.DENY,
     val maxDecodedBytes: Int = DEFAULT_MAX_DECODED_BYTES,
+    val maxMimeWriteBytes: Int = MAX_MIME_WRITE_BYTES,
 ) {
+    // Preserve the published JVM constructor and copy signatures for text clipboard consumers.
+    @PublishedApi
+    internal constructor(
+        writePermission: TerminalClipboardPermission = TerminalClipboardPermission.DENY,
+        readPermission: TerminalClipboardPermission = TerminalClipboardPermission.DENY,
+        maxDecodedBytes: Int = DEFAULT_MAX_DECODED_BYTES,
+    ) : this(writePermission, readPermission, maxDecodedBytes, MAX_MIME_WRITE_BYTES)
+
+    @PublishedApi
+    @JvmName("copy")
+    internal fun copyCompatibility(
+        writePermission: TerminalClipboardPermission = this.writePermission,
+        readPermission: TerminalClipboardPermission = this.readPermission,
+        maxDecodedBytes: Int = this.maxDecodedBytes,
+    ): TerminalClipboardPolicy = copy(writePermission, readPermission, maxDecodedBytes, maxMimeWriteBytes)
+
     init {
         require(maxDecodedBytes >= 0) {
             "maxDecodedBytes must be non-negative, got $maxDecodedBytes"
+        }
+        require(maxMimeWriteBytes in 0..MAX_MIME_WRITE_BYTES) {
+            "maxMimeWriteBytes must be inside 0..$MAX_MIME_WRITE_BYTES, got $maxMimeWriteBytes"
         }
     }
 
@@ -53,6 +74,9 @@ public data class TerminalClipboardPolicy(
          * their temporary encoded collection budget from this policy for eligible writes.
          */
         public const val DEFAULT_MAX_DECODED_BYTES: Int = 1 * 1024 * 1024
+
+        /** Upper bound and default for a pending OSC 5522 write, in decoded bytes. */
+        public const val MAX_MIME_WRITE_BYTES: Int = 64 * 1024 * 1024
     }
 }
 

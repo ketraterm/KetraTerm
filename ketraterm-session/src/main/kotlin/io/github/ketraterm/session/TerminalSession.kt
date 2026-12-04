@@ -1639,11 +1639,51 @@ public class TerminalSession private constructor(
      *
      * @param primary true for the platform primary selection, false for the ordinary clipboard.
      */
-    public fun requestClipboardPaste(primary: Boolean = false): Boolean =
+    public fun requestClipboardPaste(primary: Boolean = false): Boolean = requestClipboardPaste(primary, owner = null)
+
+    /**
+     * Creates a lifetime for Paste actions from one host binding. Close it when the
+     * binding ends to retire its clipboard captures, grants, and uncommitted replies.
+     */
+    public fun createClipboardPasteScope(): ClipboardPasteScope = ClipboardPasteScope(this)
+
+    /** Revokes pending or offered paste access after a host revokes clipboard consent. */
+    public fun revokeClipboardPasteAuthorization() {
+        kittyClipboard?.discardPasteAuthorization()
+    }
+
+    /** Paste actions owned by one host binding. Closing this scope leaves the session open. */
+    public class ClipboardPasteScope internal constructor(
+        private val session: TerminalSession,
+    ) : AutoCloseable {
+        internal var closed: Boolean = false
+            private set
+
+        /** Claims a trusted Paste action when the session enables Kitty paste events. */
+        public fun requestPaste(primary: Boolean = false): Boolean = session.requestClipboardPaste(primary, this)
+
+        /** Retires this binding's pending clipboard access and expires its outstanding grant. */
+        override fun close() {
+            synchronized(session.outboundWriteLock) {
+                if (closed) return
+                closed = true
+                session.kittyClipboard?.discardPasteAuthorization(this)
+            }
+        }
+    }
+
+    private fun requestClipboardPaste(
+        primary: Boolean,
+        owner: ClipboardPasteScope?,
+    ): Boolean =
         admitInput {
-            if (!TerminalModeBits.hasFlag(terminal.getModeBitsSnapshot(), TerminalModeBits.KITTY_PASTE_EVENTS)) return false
+            if (owner?.closed == true ||
+                !TerminalModeBits.hasFlag(terminal.getModeBitsSnapshot(), TerminalModeBits.KITTY_PASTE_EVENTS)
+            ) {
+                return false
+            }
             val clipboard = kittyClipboard ?: return false
-            clipboard.offerPaste(primary)
+            clipboard.offerPaste(primary, owner)
             startupSubmission?.cancel(TerminalStartupCommandStatus.CANCELLED_BY_INPUT)
             inputRevision++
         } == TerminalInputAdmission.ACCEPTED
@@ -2702,7 +2742,7 @@ public class TerminalSession private constructor(
                 kittyClipboard.accept(packet)
             }
             recordingHostEvents.cancelKittyClipboardUpload = kittyClipboard::cancelUpload
-            recordingHostEvents.cancelKittyPasteAuthorization = kittyClipboard::discardPasteAuthorization
+            recordingHostEvents.cancelKittyPasteAuthorization = { kittyClipboard.discardPasteAuthorization() }
             return session
         }
     }

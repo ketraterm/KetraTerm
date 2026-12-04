@@ -24,11 +24,14 @@ public final class io/github/ketraterm/ui/swing/host/SwingClipboardPrompts {
 }
 
 public final class io/github/ketraterm/ui/swing/host/SwingClipboardReadPrompt : java/lang/AutoCloseable {
+	public fun <init> (Lio/github/ketraterm/ui/swing/host/SwingHostMessages;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)V
 	public fun <init> (Lio/github/ketraterm/ui/swing/host/SwingHostMessages;Lkotlin/jvm/functions/Function2;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)V
 	public fun <init> (Lkotlin/jvm/functions/Function2;)V
 	public fun close ()V
 	public final fun dismiss ()Z
 	public final fun isBlocked ()Z
+	public final fun isWriteBlocked ()Z
 	public final fun request (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

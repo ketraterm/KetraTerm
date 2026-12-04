@@ -103,11 +103,13 @@ and writes requiring consent prompt for each operation. The only password that
 grants access is a session-generated, single-use token from an explicit Paste
 action. Read and write completion replies require
 `HostPolicy.terminalResponsePolicy`. Denying replies suppresses reads while
-permitted writes can still finish. Session access expires after eight seconds.
+permitted writes can still finish. Session access has an eight-second deadline.
+A timeout returns EBUSY for a read or EIO for a write when replies are allowed.
 
-The configured clipboard byte limit applies to the sum of decoded representations.
-OSC 5522 also caps pending writes at 64 MiB, replies at 8 MiB of wire bytes,
-and requests at 64 MIME types. The standalone host exposes the native clipboard
+Kitty MIME writes default to a 64 MiB decoded limit across all representations.
+Hosts can lower this independently of the read and text write limit. MIME reads
+return available requested representations within their budget. OSC 5522 caps
+replies at 8 MiB of wire bytes and requests at 64 MIME types. The standalone host exposes the native clipboard
 formats it can represent, including UTF-8 text, PNG images, and compatible
 native byte-stream formats. Embedded hosts can implement
 `HostEventSink.accessMimeClipboard` or the corresponding PTY/workspace callback.
@@ -126,16 +128,18 @@ The offer includes a one-time password. Return it with a nonempty `name`
 retrieve the advertised snapshot. The session keeps one snapshot up to the
 smaller of the configured clipboard limit and 5 MiB. Formats outside that
 budget are omitted. The password expires after eight seconds and is cleared by
-use, replacement, mode reset, policy revocation, or session close. Missing or
-expired passwords use the ordinary read policy. A read policy of Ask permits
-the gesture without a second prompt. Explicit clipboard
-blocks still apply. Disabling terminal replies suppresses offers and data.
+use, replacement, mode reset, binding disposal, policy revocation, or session
+close. Missing or expired passwords use the ordinary read policy. A read policy
+of Ask permits the gesture without a second prompt. An explicit read block also
+revokes pending and offered snapshots. Disabling terminal replies suppresses
+offers and data.
 
 Embedded hosts implement `TerminalMimeClipboardRequest.PasteSnapshot`, opt in
-with `TerminalHostModeCapability.KITTY_PASTE_EVENTS`, and call
-`TerminalSession.requestClipboardPaste` from trusted Paste actions.
-`SwingTerminal` routes its built-in clipboard and local middle-click actions
-automatically when the session enables the capability.
+with `TerminalHostModeCapability.KITTY_PASTE_EVENTS`, and route trusted Paste
+actions through `TerminalSession.createClipboardPasteScope()` for a replaceable
+view. `SwingTerminal` manages this scope for its built-in clipboard and local
+middle-click actions. Hosts with a separate clipboard consent control can call
+`TerminalSession.revokeClipboardPasteAuthorization()` when they block reads.
 
 ## Progress reporting
 

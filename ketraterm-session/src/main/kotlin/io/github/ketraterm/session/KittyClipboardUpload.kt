@@ -123,9 +123,10 @@ internal class KittyClipboardUpload(
 
     private fun finishRepresentation(): Boolean {
         if (carry.isNotEmpty()) return false
-        mime?.let { data[it] = buffer.copyOf(size) }
+        mime?.let {
+            data[it] = if (size == buffer.size) buffer else buffer.copyOf(size).also { buffer.fill(0) }
+        }
         mime = null
-        buffer.fill(0)
         buffer = ByteArray(0)
         size = 0
         padded = false

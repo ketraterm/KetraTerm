@@ -30,15 +30,29 @@ import javax.swing.SwingUtilities
  * Read and write blocks persist independently for this pane's lifetime.
  * @param showDialog opens product UI, delivers a decision on the EDT, and returns its disposal handle.
  * @param messages host message bundle; choices keep their stable decision indices.
+ * @param onReadBlocked revokes any read grants retained by the pane's session.
  */
 public class SwingClipboardReadPrompt(
     private val messages: SwingHostMessages,
+    private val onReadBlocked: () -> Unit,
     private val showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
 ) : AutoCloseable {
+    /** Creates a localized prompt. */
+    public constructor(
+        messages: SwingHostMessages,
+        showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
+    ) : this(messages, {}, showDialog)
+
     /** Creates a prompt using the JVM display locale and bundled messages. */
     public constructor(
         showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
     ) : this(SwingHostMessages.forLocale(), showDialog)
+
+    /** Creates a prompt that revokes previously granted reads when the pane is blocked. */
+    public constructor(
+        onReadBlocked: () -> Unit,
+        showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
+    ) : this(SwingHostMessages.forLocale(), onReadBlocked, showDialog)
 
     /** Choices shared by both products' standard clipboard dialogs. */
     public enum class Decision {
@@ -74,6 +88,10 @@ public class SwingClipboardReadPrompt(
     public val isBlocked: Boolean
         get() = isBlocked(forWrite = false)
 
+    /** Whether clipboard writes from this pane have been blocked or the pane has closed. */
+    public val isWriteBlocked: Boolean
+        get() = isBlocked(forWrite = true)
+
     internal fun isBlocked(forWrite: Boolean): Boolean {
         check(SwingUtilities.isEventDispatchThread())
         return closed || if (forWrite) writesBlocked else readsBlocked
@@ -107,10 +125,18 @@ public class SwingClipboardReadPrompt(
                         check(SwingUtilities.isEventDispatchThread())
                         if (pending === current && continuation.isActive) {
                             val decision = Decision.entries.getOrNull(option ?: -1) ?: Decision.DENY
-                            if (decision == Decision.BLOCK) {
-                                if (forWrite) writesBlocked = true else readsBlocked = true
+                            try {
+                                if (decision == Decision.BLOCK) {
+                                    if (forWrite) {
+                                        writesBlocked = true
+                                    } else {
+                                        readsBlocked = true
+                                        onReadBlocked()
+                                    }
+                                }
+                            } finally {
+                                decide(current, decision == Decision.ALLOW_ONCE)
                             }
-                            decide(current, decision == Decision.ALLOW_ONCE)
                         }
                     }
                 // Presenters may decide or dispose the pane before returning their handle.

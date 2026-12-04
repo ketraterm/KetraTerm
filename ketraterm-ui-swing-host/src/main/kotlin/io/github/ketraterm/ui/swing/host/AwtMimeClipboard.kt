@@ -77,7 +77,7 @@ internal object AwtMimeClipboard {
             return TerminalMimeClipboardResult.Data(mapOf("." to types))
         }
         val transferable = clipboard.getContents(null) ?: return TerminalMimeClipboardResult.Data(emptyMap())
-        return readRepresentations(transferable, request.mimeTypes, request.maxBytes, skipUnavailable = false)
+        return readRepresentations(transferable, request.mimeTypes, request.maxBytes, snapshot = false)
     }
 
     private fun snapshot(
@@ -92,18 +92,19 @@ internal object AwtMimeClipboard {
                 .distinct()
                 .take(TerminalKittyClipboardPacket.MAX_TYPES)
                 .toList()
-        return readRepresentations(transferable, types, maxBytes, skipUnavailable = true)
+        return readRepresentations(transferable, types, maxBytes, snapshot = true)
     }
 
     private fun readRepresentations(
         transferable: Transferable,
         types: List<String>,
         maxBytes: Int,
-        skipUnavailable: Boolean,
-    ): TerminalMimeClipboardResult.Data {
+        snapshot: Boolean,
+    ): TerminalMimeClipboardResult {
         val flavors = transferable.transferDataFlavors
         val data = LinkedHashMap<String, ByteArray>()
         var remaining = maxBytes
+        var failureResult: TerminalMimeClipboardResult? = null
         try {
             for (mime in types) {
                 val matching = flavors.filter { mimeName(it) == mime }
@@ -113,8 +114,14 @@ internal object AwtMimeClipboard {
                 val bytes =
                     try {
                         readFlavor(transferable, flavor, mime, remaining)
-                    } catch (failure: Exception) {
-                        if (!skipUnavailable || !failure.isUnavailableRepresentation()) throw failure
+                    } catch (_: UnsupportedFlavorException) {
+                        null
+                    } catch (failure: IOException) {
+                        if (failure is PayloadTooLarge || failure.cause is PayloadTooLarge) {
+                            failureResult = TerminalMimeClipboardResult.TooLarge
+                        } else if (failureResult == null) {
+                            failureResult = TerminalMimeClipboardResult.Failed
+                        }
                         null
                     } ?: continue
                 remaining -= bytes.size
@@ -124,11 +131,9 @@ internal object AwtMimeClipboard {
             for (bytes in data.values) bytes.fill(0)
             throw failure
         }
+        if (!snapshot && data.isEmpty() && failureResult != null) return failureResult
         return TerminalMimeClipboardResult.Data(data)
     }
-
-    private fun Exception.isUnavailableRepresentation(): Boolean =
-        this is PayloadTooLarge || this is UnsupportedFlavorException || this is IOException
 
     private fun textFlavor(
         mime: String,

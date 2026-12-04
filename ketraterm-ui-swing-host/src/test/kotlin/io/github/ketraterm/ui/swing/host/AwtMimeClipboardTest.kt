@@ -21,6 +21,7 @@ import io.github.ketraterm.host.TerminalMimeClipboardResult
 import java.awt.datatransfer.Clipboard
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
+import java.awt.datatransfer.UnsupportedFlavorException
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import javax.imageio.ImageIO
@@ -69,6 +70,32 @@ class AwtMimeClipboardTest {
         clipboard.setContents(java.awt.datatransfer.StringSelection("new"), null)
         assertEquals(setOf("text/plain"), result.representations.keys)
         assertEquals("old", result.representations.getValue("text/plain").decodeToString())
+    }
+
+    @Test
+    fun `ordinary MIME read keeps available text when a platform image representation disappears`() {
+        val clipboard = Clipboard("partial")
+        clipboard.setContents(
+            object : Transferable {
+                override fun getTransferDataFlavors() = arrayOf(DataFlavor.imageFlavor, DataFlavor.stringFlavor)
+
+                override fun isDataFlavorSupported(flavor: DataFlavor) = flavor in transferDataFlavors
+
+                override fun getTransferData(flavor: DataFlavor) =
+                    if (flavor == DataFlavor.stringFlavor) "available" else throw UnsupportedFlavorException(flavor)
+            },
+            null,
+        )
+        val request =
+            TerminalMimeClipboardRequest.Read(
+                false,
+                TerminalClipboardPermission.ALLOW,
+                listOf("image/png", "text/plain"),
+                512,
+            )
+        val result = assertIs<TerminalMimeClipboardResult.Data>(AwtMimeClipboard.access(clipboard, request))
+        assertEquals(setOf("text/plain"), result.representations.keys)
+        assertEquals("available", result.representations.getValue("text/plain").decodeToString())
     }
 
     @Test

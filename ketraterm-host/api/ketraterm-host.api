@@ -331,16 +331,23 @@ public final class io/github/ketraterm/host/TerminalClipboardPermission : java/l
 public final class io/github/ketraterm/host/TerminalClipboardPolicy {
 	public static final field Companion Lio/github/ketraterm/host/TerminalClipboardPolicy$Companion;
 	public static final field DEFAULT_MAX_DECODED_BYTES I
+	public static final field MAX_MIME_WRITE_BYTES I
 	public fun <init> ()V
 	public fun <init> (Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;I)V
+	public fun <init> (Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;II)V
+	public synthetic fun <init> (Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun <init> (Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lio/github/ketraterm/host/TerminalClipboardPermission;
 	public final fun component2 ()Lio/github/ketraterm/host/TerminalClipboardPermission;
 	public final fun component3 ()I
+	public final fun component4 ()I
 	public final fun copy (Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;I)Lio/github/ketraterm/host/TerminalClipboardPolicy;
+	public final fun copy (Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;II)Lio/github/ketraterm/host/TerminalClipboardPolicy;
+	public static synthetic fun copy$default (Lio/github/ketraterm/host/TerminalClipboardPolicy;Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;IIILjava/lang/Object;)Lio/github/ketraterm/host/TerminalClipboardPolicy;
 	public static synthetic fun copy$default (Lio/github/ketraterm/host/TerminalClipboardPolicy;Lio/github/ketraterm/host/TerminalClipboardPermission;Lio/github/ketraterm/host/TerminalClipboardPermission;IILjava/lang/Object;)Lio/github/ketraterm/host/TerminalClipboardPolicy;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxDecodedBytes ()I
+	public final fun getMaxMimeWriteBytes ()I
 	public final fun getReadPermission ()Lio/github/ketraterm/host/TerminalClipboardPermission;
 	public final fun getWritePermission ()Lio/github/ketraterm/host/TerminalClipboardPermission;
 	public fun hashCode ()I

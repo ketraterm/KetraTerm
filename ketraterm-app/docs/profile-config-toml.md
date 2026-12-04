@@ -188,7 +188,8 @@ session, including nested SSH and multiplexer output.
 | --- | --- | --- |
 | `clipboard_write` | `"allow"` | `allow`, `prompt`, `deny`. |
 | `clipboard_read` | `"prompt"` | `allow`, `prompt`, `deny`. Existing files with a missing or invalid value use `deny`. |
-| `clipboard_max_decoded_bytes` | `1048576` | Integer, 0..2147483647; decoded UTF-8 limit for clipboard reads and writes. |
+| `clipboard_max_decoded_bytes` | `1048576` | Integer, 0..2147483647. Decoded byte limit for clipboard reads and text writes. |
+| `clipboard_max_mime_write_bytes` | `67108864` | Integer, 0..67108864. Total decoded byte limit for Kitty OSC 5522 writes. |
 | `title_permission` | `"allow"` | `allow`, `deny`. |
 
 The settings dialog labels `prompt` as Ask. These permissions govern terminal

@@ -504,6 +504,7 @@ class KetraTermConfigTest {
         assertContains(Files.readString(configFile), "clipboard_read = \"prompt\"")
         assertEquals(config, manager.load())
         assertEquals(1024 * 1024, config.clipboardMaxDecodedBytes)
+        assertEquals(64 * 1024 * 1024, config.clipboardMaxMimeWriteBytes)
         assertEquals(TerminalTitlePermission.ALLOW, config.titlePermission)
 
         val paneSettings = KetraTermSettings(manager).current()
@@ -550,6 +551,7 @@ class KetraTermConfigTest {
                 clipboardWrite = TerminalClipboardPermission.ALLOW,
                 clipboardRead = TerminalClipboardPermission.PROMPT,
                 clipboardMaxDecodedBytes = 500,
+                clipboardMaxMimeWriteBytes = 1024 * 1024,
                 titlePermission = TerminalTitlePermission.DENY,
             )
 
@@ -561,6 +563,7 @@ class KetraTermConfigTest {
         assertTrue(Files.readString(configFile).contains("""suggestion_learning_persistence_enabled = true"""))
         assertTrue(Files.readString(configFile).contains("""clipboard_write = "allow""""))
         assertTrue(Files.readString(configFile).contains("""clipboard_max_decoded_bytes = 500"""))
+        assertTrue(Files.readString(configFile).contains("""clipboard_max_mime_write_bytes = 1048576"""))
 
         val loaded = manager.load()
         assertEquals(customConfig, loaded)

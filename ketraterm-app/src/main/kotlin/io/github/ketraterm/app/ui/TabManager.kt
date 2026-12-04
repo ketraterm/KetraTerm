@@ -1379,7 +1379,8 @@ internal class TabManager(
         ) {
             if (!targetsHostClipboard(event.selection)) return
             SwingUtilities.invokeLater {
-                panes.firstOrNull { it.tab == tab }?.terminal?.copyTextToClipboard(event.text)
+                val pane = panes.firstOrNull { it.tab === tab } ?: return@invokeLater
+                if (!pane.clipboardReadPrompt.isWriteBlocked) pane.terminal.copyTextToClipboard(event.text)
             }
         }
 
@@ -1389,9 +1390,10 @@ internal class TabManager(
         ) {
             if (!targetsHostClipboard(event.selection)) return
             SwingUtilities.invokeLater {
-                val pane = panes.firstOrNull { it.tab == tab } ?: return@invokeLater
+                val pane = panes.firstOrNull { it.tab === tab } ?: return@invokeLater
+                if (pane.clipboardReadPrompt.isWriteBlocked) return@invokeLater
                 val request = SwingClipboardPrompts.writeConfirmation(tab.profile.displayName, event.text)
-                if (SwingMessageDialogs.show(frame, request) == 0) {
+                if (SwingMessageDialogs.show(frame, request) == 0 && !pane.clipboardReadPrompt.isWriteBlocked) {
                     pane.terminal.copyTextToClipboard(event.text)
                 }
             }

@@ -105,7 +105,8 @@ private fun defaultFontFamily(): String {
  * persist compact command-completion learning metadata across application restarts.
  * @property clipboardWrite OSC 52 write permission for all output in a session, including nested SSH.
  * @property clipboardRead OSC 52 read/query permission.
- * @property clipboardMaxDecodedBytes maximum decoded clipboard payload size.
+ * @property clipboardMaxDecodedBytes maximum decoded size for clipboard reads and text writes.
+ * @property clipboardMaxMimeWriteBytes maximum decoded size for Kitty MIME clipboard writes.
  * @property titlePermission window/tab renaming permission for all output in a session.
  */
 internal data class KetraTermConfig(
@@ -144,6 +145,7 @@ internal data class KetraTermConfig(
     val clipboardWrite: TerminalClipboardPermission = DEFAULT_CLIPBOARD_WRITE,
     val clipboardRead: TerminalClipboardPermission = DEFAULT_CLIPBOARD_READ,
     val clipboardMaxDecodedBytes: Int = DEFAULT_CLIPBOARD_MAX_DECODED_BYTES,
+    val clipboardMaxMimeWriteBytes: Int = MAX_CLIPBOARD_MIME_WRITE_BYTES,
     val titlePermission: TerminalTitlePermission = DEFAULT_TITLE_PERMISSION,
     val scrollOnOutput: Boolean = DEFAULT_SCROLL_ON_OUTPUT,
     val startupCommand: String = "",
@@ -178,6 +180,9 @@ internal data class KetraTermConfig(
         }
         require(clipboardMaxDecodedBytes >= 0) {
             "clipboardMaxDecodedBytes must be non-negative, was $clipboardMaxDecodedBytes"
+        }
+        require(clipboardMaxMimeWriteBytes in 0..MAX_CLIPBOARD_MIME_WRITE_BYTES) {
+            "clipboardMaxMimeWriteBytes must be inside 0..$MAX_CLIPBOARD_MIME_WRITE_BYTES, was $clipboardMaxMimeWriteBytes"
         }
     }
 
@@ -230,6 +235,7 @@ internal data class KetraTermConfig(
         /** Product default for new settings and explicit resets; persisted omissions remain denied. */
         val DEFAULT_CLIPBOARD_READ: TerminalClipboardPermission = TerminalClipboardPermission.PROMPT
         const val DEFAULT_CLIPBOARD_MAX_DECODED_BYTES: Int = TerminalClipboardPolicy.DEFAULT_MAX_DECODED_BYTES
+        const val MAX_CLIPBOARD_MIME_WRITE_BYTES: Int = TerminalClipboardPolicy.MAX_MIME_WRITE_BYTES
         val DEFAULT_TITLE_PERMISSION: TerminalTitlePermission = TerminalTitlePermission.ALLOW
 
         val DEFAULT_FONT_FAMILY: String get() = defaultFontFamily()

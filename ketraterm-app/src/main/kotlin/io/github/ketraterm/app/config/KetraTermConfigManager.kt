@@ -200,6 +200,13 @@ internal class KetraTermConfigManager(
                     min = 0,
                     max = Int.MAX_VALUE,
                 )
+            val clipboardMaxMimeWriteBytes =
+                parseIntSetting(
+                    raw = security["clipboard_max_mime_write_bytes"],
+                    defaultValue = default.clipboardMaxMimeWriteBytes,
+                    min = 0,
+                    max = KetraTermConfig.MAX_CLIPBOARD_MIME_WRITE_BYTES,
+                )
             val titlePermission =
                 parseTitlePermission(
                     raw = security["title_permission"],
@@ -272,6 +279,7 @@ internal class KetraTermConfigManager(
                 clipboardWrite = clipboardWrite,
                 clipboardRead = clipboardRead,
                 clipboardMaxDecodedBytes = clipboardMaxDecodedBytes,
+                clipboardMaxMimeWriteBytes = clipboardMaxMimeWriteBytes,
                 titlePermission = titlePermission,
                 scrollOnOutput = scrollOnOutput,
                 showForegroundProcessName =
@@ -421,12 +429,14 @@ internal class KetraTermConfigManager(
         show_foreground_process_name = ${config.showForegroundProcessName}
 
         [security]
-        # OSC 52 clipboard write permission for the entire session, including nested SSH (allow, prompt, deny)
+        # Clipboard write permission for the entire session, including nested SSH (allow, prompt, deny)
         clipboard_write = "${config.clipboardWrite.name.lowercase(Locale.ROOT)}"
-        # OSC 52 clipboard read/query permission (allow, prompt, deny)
+        # Clipboard read permission for the entire session (allow, prompt, deny)
         clipboard_read = "${config.clipboardRead.name.lowercase(Locale.ROOT)}"
-        # Maximum decoded payload size in bytes for clipboard writes
+        # Maximum decoded payload size in bytes for clipboard reads and text writes
         clipboard_max_decoded_bytes = ${config.clipboardMaxDecodedBytes}
+        # Maximum decoded payload size in bytes for Kitty MIME clipboard writes
+        clipboard_max_mime_write_bytes = ${config.clipboardMaxMimeWriteBytes}
         # Tab/window title renaming permission for the entire session, including nested SSH (allow, deny)
         title_permission = "${config.titlePermission.name.lowercase(Locale.ROOT)}"
         """.trimIndent()

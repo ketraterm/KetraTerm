@@ -17,11 +17,15 @@ package io.github.ketraterm.session
 
 import io.github.ketraterm.core.TerminalBuffers
 import io.github.ketraterm.host.*
+import io.github.ketraterm.input.TerminalKittyClipboardReply.Status
 import io.github.ketraterm.input.event.TerminalPasteEvent
 import io.github.ketraterm.protocol.TerminalHostModeCapability
+import io.github.ketraterm.protocol.TerminalKittyClipboardPacket
 import io.github.ketraterm.testkit.MockConnector
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.*
 import org.junit.jupiter.api.Test
 import java.util.*
@@ -65,7 +69,7 @@ class TerminalSessionKittyClipboardTest {
     fun `invalid cancelled and oversized writes retire without committing a partial clipboard`() =
         runTest {
             var writes = 0
-            Fixture(this, defaultPolicy.copy(clipboardPolicy = defaultPolicy.clipboardPolicy.copy(maxDecodedBytes = 3))) {
+            Fixture(this, defaultPolicy.copy(clipboardPolicy = defaultPolicy.clipboardPolicy.copy(maxMimeWriteBytes = 3))) {
                 writes++
                 TerminalMimeClipboardResult.Written
             }.use { f ->
@@ -259,7 +263,140 @@ class TerminalSessionKittyClipboardTest {
         }
 
     @Test
-    fun `paste grants expire and are revoked when mode or terminal response policy changes`() =
+    fun `provider timeout completes clipboard operations when replies are allowed`() =
+        runTest {
+            var cancellations = 0
+            Fixture(this, defaultPolicy) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancellations++
+                }
+            }.use { f ->
+                f.send("type=read:id=slow-read", b64("text/plain"))
+                runCurrent()
+                advanceTimeBy(8_000.milliseconds)
+                runCurrent()
+                val readTimeout = frame("type=read:status=EBUSY:id=slow-read")
+                assertEquals(readTimeout, f.output())
+                assertEquals(1, cancellations)
+
+                f.send("type=write:id=slow-write")
+                f.send("type=wdata:id=slow-write")
+                runCurrent()
+                advanceTimeBy(8_000.milliseconds)
+                runCurrent()
+                assertEquals(readTimeout + frame("type=write:status=EIO:id=slow-write"), f.output())
+                assertEquals(2, cancellations)
+
+                f.session.setHostPolicy(defaultPolicy.copy(terminalResponsePolicy = HostControlPolicy.DENY))
+                f.send("type=write:id=quiet")
+                f.send("type=wdata:id=quiet")
+                runCurrent()
+                advanceTimeBy(8_000.milliseconds)
+                runCurrent()
+                assertEquals(readTimeout + frame("type=write:status=EIO:id=slow-write"), f.output())
+                assertEquals(3, cancellations)
+            }
+        }
+
+    @Test
+    fun `expired queued read replaces data with a single ordered failure`() =
+        runTest {
+            val connector = MockConnector()
+            val lock = Any()
+            val writer = OutboundWriter(connector, lock)
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val output =
+                object : SessionTerminalHostOutput() {
+                    override fun writeBytes(
+                        bytes: ByteArray,
+                        offset: Int,
+                        length: Int,
+                    ) = connector.write(bytes, offset, length)
+                }
+            val handler =
+                KittyClipboardHandler(
+                    scope = backgroundScope,
+                    ioDispatcher = dispatcher,
+                    lock = lock,
+                    writer = writer,
+                    output = { output },
+                    policy = { defaultPolicy },
+                    isClosed = { false },
+                    provider = { TerminalMimeClipboardResult.Data(mapOf("text/plain" to "private".encodeToByteArray())) },
+                    timeSource = testScheduler.timeSource,
+                )
+            val request =
+                TerminalKittyClipboardPacket(
+                    TerminalKittyClipboardPacket.Operation.READ,
+                    "queued",
+                    primary = false,
+                    mimeTypes = listOf("text/plain"),
+                )
+            try {
+                handler.accept(request)
+                runCurrent()
+                advanceTimeBy(8_000.milliseconds)
+                runCurrent()
+                assertContentEquals(ByteArray(0), connector.writtenBytes)
+                backgroundScope.launch(dispatcher) { writer.run() }
+                runCurrent()
+                assertEquals(frame("type=read:status=EBUSY:id=queued"), connector.writtenBytes.decodeToString())
+            } finally {
+                handler.close()
+                writer.close()
+            }
+        }
+
+    @Test
+    fun `default Kitty write budget is independent of the text clipboard limit`() =
+        runTest {
+            var receivedBytes = 0
+            Fixture(this, defaultPolicy) { request ->
+                receivedBytes =
+                    assertIs<TerminalMimeClipboardRequest.Write>(request).representations.getValue("application/octet-stream").size
+                TerminalMimeClipboardResult.Written
+            }.use { f ->
+                val policy = defaultPolicy.clipboardPolicy
+                assertEquals(64 * 1024 * 1024, policy.maxMimeWriteBytes)
+                val chunk = b64(ByteArray(UNPADDED_CHUNK_BYTES))
+                val chunks = policy.maxDecodedBytes / UNPADDED_CHUNK_BYTES + 1
+                f.send("type=write:id=mime")
+                val packet = "type=wdata:id=mime:mime=${b64("application/octet-stream")}"
+                repeat(chunks) { f.send(packet, chunk) }
+                f.send("type=wdata:id=mime")
+                runCurrent()
+                assertEquals(chunks * UNPADDED_CHUNK_BYTES, receivedBytes)
+                assertEquals(frame("type=write:status=DONE:id=mime"), f.output())
+            }
+        }
+
+    @Test
+    fun `MIME upload accepts exactly 64 MiB and rejects the next decoded byte`() {
+        val limit = TerminalClipboardPolicy.MAX_MIME_WRITE_BYTES
+        val mime = "application/octet-stream"
+        val upload = KittyClipboardUpload("boundary", false, limit)
+        val chunk = b64(ByteArray(UNPADDED_CHUNK_BYTES) { 0x7f })
+        try {
+            repeat(limit / UNPADDED_CHUNK_BYTES) { assertNull(upload.append(mime, chunk)) }
+            val tail = limit % UNPADDED_CHUNK_BYTES
+            assertNull(upload.append(mime, b64(ByteArray(tail) { 0x7f })))
+            assertEquals(Status.EFBIG, upload.append("application/x-extra", b64(byteArrayOf(1))))
+            val representation = checkNotNull(upload.complete()).getValue(mime)
+            try {
+                assertEquals(limit, representation.size)
+                assertEquals(0x7f.toByte(), representation.last())
+            } finally {
+                representation.fill(0)
+            }
+        } finally {
+            upload.discard()
+        }
+    }
+
+    @Test
+    fun `paste grants expire and are revoked by mode policy or host consent changes`() =
         runTest {
             val snapshots = mutableListOf<ByteArray>()
             var promptedReads = 0
@@ -283,6 +420,7 @@ class TerminalSessionKittyClipboardTest {
                     },
                     { f.feed("\u001b[?5522l\u001b[?5522h") },
                     { f.feed("\u001b[!p\u001b[?5522h") },
+                    f.session::revokeClipboardPasteAuthorization,
                     {
                         f.session.setHostPolicy(promptPolicy.copy(terminalResponsePolicy = HostControlPolicy.DENY))
                         f.session.setHostPolicy(promptPolicy)
@@ -299,8 +437,8 @@ class TerminalSessionKittyClipboardTest {
                     runCurrent()
                     assertTrue(f.output().endsWith(frame("type=read:status=EPERM:id=expired")))
                 }
-                assertEquals(4, snapshots.size)
-                assertEquals(4, promptedReads)
+                assertEquals(5, snapshots.size)
+                assertEquals(5, promptedReads)
             }
         }
 
@@ -417,6 +555,9 @@ class TerminalSessionKittyClipboardTest {
     }
 
     private companion object {
+        // OSC 5522 pads only the final Base64 quartet of each MIME representation.
+        const val UNPADDED_CHUNK_BYTES = TerminalKittyClipboardPacket.CHUNK_BYTES / 3 * 3
+
         val defaultPolicy =
             HostPolicy(
                 clipboardPolicy =

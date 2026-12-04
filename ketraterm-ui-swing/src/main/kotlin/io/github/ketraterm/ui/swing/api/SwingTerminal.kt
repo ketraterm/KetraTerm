@@ -426,6 +426,7 @@ public class SwingTerminal
         private val textExtractionMutex = Mutex()
         private var copyJob: Job? = null
         private var pasteJob: Job? = null
+        private var clipboardPasteScope: TerminalSession.ClipboardPasteScope? = null
         private var hyperlinkJob: Job? = null
         private var bindingJob: Job? = null
         private var suggestionScope: CoroutineScope? = null
@@ -2044,6 +2045,7 @@ public class SwingTerminal
             }
             popupCompletionCommand = null
             automaticSuggestionsSuppressed = false
+            closeClipboardPasteScope()
             bindingIdentity.set(false)
             bindingIdentity = binding
             cleanupSwingResources(
@@ -2163,6 +2165,7 @@ public class SwingTerminal
         private fun unbindOnEdt() =
             selectionController.deferChanges {
                 popupCompletionCommand = null
+                closeClipboardPasteScope()
                 bindingIdentity.set(false)
                 val unbound = AtomicBoolean(false)
                 bindingIdentity = unbound
@@ -3779,7 +3782,16 @@ public class SwingTerminal
         private fun requestClipboardPaste(
             session: TerminalSession,
             source: SwingPasteSource,
-        ): Boolean = session.requestClipboardPaste(primary = source == SwingPasteSource.PRIMARY_SELECTION)
+        ): Boolean {
+            val scope = clipboardPasteScope ?: session.createClipboardPasteScope().also { clipboardPasteScope = it }
+            return scope.requestPaste(primary = source == SwingPasteSource.PRIMARY_SELECTION)
+        }
+
+        private fun closeClipboardPasteScope() {
+            val scope = clipboardPasteScope
+            clipboardPasteScope = null
+            scope?.close()
+        }
 
         private fun handleMiddleClickPasteOnEdt(event: MouseEvent) {
             if (!SwingUtilities.isEventDispatchThread() || disposed) return

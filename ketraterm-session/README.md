@@ -314,8 +314,9 @@ permitted. See [clipboard lifetime](docs/session-concurrency-locks.md#clipboard-
 OSC 5522 uses `HostEventSink.accessMimeClipboard` for MIME type listing, reading,
 and atomic writes. The provider handles consent and native access. Embedders
 can enable `TerminalHostModeCapability.KITTY_PASTE_EVENTS` when their provider
-supports `TerminalMimeClipboardRequest.PasteSnapshot` and their Paste actions
-call `session.requestClipboardPaste()` before attempting a normal text paste.
-See the [MIME clipboard lifetime](docs/session-concurrency-locks.md#mime-clipboard-lifetime).
+supports `TerminalMimeClipboardRequest.PasteSnapshot`. A replaceable view owns a
+`session.createClipboardPasteScope()` and closes it when unbinding. Call its
+`requestPaste()` from a trusted gesture and use the ordinary text paste path
+if it returns false. See the [MIME clipboard lifetime](docs/session-concurrency-locks.md#mime-clipboard-lifetime).
 
 For maintainer ownership and validation entry points, see [Module.md](Module.md).

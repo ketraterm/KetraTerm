@@ -30,7 +30,8 @@ class SwingClipboardReadPromptTest {
                 for (blockedWrite in listOf(false, true)) {
                     var decision = SwingClipboardReadPrompt.Decision.BLOCK
                     var presentations = 0
-                    SwingClipboardReadPrompt { _, decide ->
+                    var readRevocations = 0
+                    SwingClipboardReadPrompt(onReadBlocked = { readRevocations++ }) { _, decide ->
                         presentations++
                         decide(decision.ordinal)
                         AutoCloseable {}
@@ -38,6 +39,8 @@ class SwingClipboardReadPromptTest {
                         assertFalse(prompt.request("Block", forWrite = blockedWrite))
                         assertTrue(prompt.isBlocked(blockedWrite))
                         assertFalse(prompt.isBlocked(!blockedWrite))
+                        assertEquals(blockedWrite, prompt.isWriteBlocked)
+                        assertEquals(if (blockedWrite) 0 else 1, readRevocations)
                         decision = SwingClipboardReadPrompt.Decision.ALLOW_ONCE
                         assertFalse(prompt.request("Already blocked", forWrite = blockedWrite))
                         assertTrue(prompt.request("Allow other operation", forWrite = !blockedWrite))

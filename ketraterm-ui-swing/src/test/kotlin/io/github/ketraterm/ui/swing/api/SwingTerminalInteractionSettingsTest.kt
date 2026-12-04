@@ -29,6 +29,7 @@ import io.github.ketraterm.transport.TerminalConnectorListener
 import io.github.ketraterm.ui.swing.settings.*
 import io.github.ketraterm.ui.swing.suggestion.SwingShellSuggestion
 import io.github.ketraterm.ui.swing.suggestion.SwingShellSuggestionRequest
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
@@ -758,6 +759,38 @@ class SwingTerminalInteractionSettingsTest {
             dispatcher.scheduler.runCurrent()
             assertEquals("\u001b[200~supplied\u001b[201~", output.toString(Charsets.UTF_8))
             assertEquals(listOf(false, true), sources)
+        }
+    }
+
+    @Test
+    fun `replacing a binding cancels its pending MIME paste while leaving its session open`() {
+        var started = false
+        var cancelled = false
+        fixture(
+            pasteSnapshot = {
+                started = true
+                try {
+                    awaitCancellation()
+                } finally {
+                    cancelled = true
+                }
+            },
+        ) {
+            feed("\u001b[?5522h")
+            assertTrue(view.pasteClipboardText())
+            dispatcher.scheduler.runCurrent()
+            assertTrue(started)
+            val replacementOutput = ByteArrayOutputStream()
+            createSession(replacementOutput).use { replacement ->
+                replacement.start(10, 2)
+                view.bind(replacement)
+                dispatcher.scheduler.runCurrent()
+
+                assertTrue(cancelled)
+                assertFalse(session.isClosed)
+                assertEquals(0, output.size())
+                assertEquals(0, replacementOutput.size())
+            }
         }
     }
 

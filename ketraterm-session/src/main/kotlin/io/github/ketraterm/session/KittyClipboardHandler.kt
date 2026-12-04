@@ -79,7 +79,10 @@ internal class KittyClipboardHandler(
     }
 
     /** Called under the outbound lock after an explicit user Paste action. */
-    fun offerPaste(primary: Boolean) {
+    fun offerPaste(
+        primary: Boolean,
+        owner: TerminalSession.ClipboardPasteScope?,
+    ) {
         clearPasteGrant()
         if (!repliesAllowed()) return
         val clipboard = policy().clipboardPolicy
@@ -92,13 +95,15 @@ internal class KittyClipboardHandler(
             return
         }
         val limit = minOf(clipboard.maxDecodedBytes, MAX_PASTE_SNAPSHOT_BYTES)
-        beginAccess("", TerminalMimeClipboardRequest.PasteSnapshot(primary, limit), limit, clipboard.readPermission)
+        beginAccess("", TerminalMimeClipboardRequest.PasteSnapshot(primary, limit), limit, clipboard.readPermission, pasteOwner = owner)
     }
 
-    fun discardPasteAuthorization() {
+    fun discardPasteAuthorization(owner: TerminalSession.ClipboardPasteScope? = null) {
         synchronized(lock) {
-            clearPasteGrant()
-            access?.let { if (it.isPaste && !it.committed) revoke(it) }
+            if (owner == null || pasteGrant?.owner === owner) clearPasteGrant()
+            access?.let {
+                if (it.isPaste && !it.committed && (owner == null || it.pasteOwner === owner)) revoke(it)
+            }
         }
     }
 
@@ -107,7 +112,7 @@ internal class KittyClipboardHandler(
         synchronized(lock) {
             val current = policy().clipboardPolicy
             upload?.let { transfer ->
-                if (current.writePermission == TerminalClipboardPermission.DENY || current.maxDecodedBytes < transfer.maxBytes) {
+                if (current.writePermission == TerminalClipboardPermission.DENY || current.maxMimeWriteBytes < transfer.maxBytes) {
                     clearUpload()
                 }
             }
@@ -149,7 +154,7 @@ internal class KittyClipboardHandler(
             sendStatus(true, packet.id, Status.EPERM)
             return
         }
-        val transfer = KittyClipboardUpload(packet.id, packet.primary, minOf(clipboard.maxDecodedBytes, MAX_UPLOAD_BYTES))
+        val transfer = KittyClipboardUpload(packet.id, packet.primary, clipboard.maxMimeWriteBytes)
         upload = transfer
         uploadTimeout =
             scope.launch {
@@ -209,7 +214,7 @@ internal class KittyClipboardHandler(
             val snapshot = grant.data
             val request = TerminalMimeClipboardRequest.Read(packet.primary, permission, packet.mimeTypes, grant.limit)
             clearPasteGrant(erase = false)
-            beginAccess(packet.id, request, grant.limit, pasteData = snapshot)
+            beginAccess(packet.id, request, grant.limit, pasteData = snapshot, pasteOwner = grant.owner)
             return
         }
         val maxBytes = minOf(current.clipboardPolicy.maxDecodedBytes, OutboundWriter.MAX_REPLY_BYTES)
@@ -222,8 +227,9 @@ internal class KittyClipboardHandler(
         limit: Int,
         permission: TerminalClipboardPermission = request.permission,
         pasteData: TerminalMimeClipboardResult.Data? = null,
+        pasteOwner: TerminalSession.ClipboardPasteScope? = null,
     ) {
-        val operation = Access(id, request, limit, permission, timeSource.markNow(), pasteData)
+        val operation = Access(id, request, limit, permission, timeSource.markNow(), pasteData, pasteOwner)
         access = operation
         val job = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) { execute(operation) }
         operation.job = job
@@ -234,6 +240,11 @@ internal class KittyClipboardHandler(
                 release(operation)
             }
         }
+        operation.timeout =
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                delay(ACCESS_DEADLINE - operation.started.elapsedNow())
+                synchronized(lock) { expire(operation) }
+            }
         job.start()
     }
 
@@ -244,7 +255,7 @@ internal class KittyClipboardHandler(
             val context = currentCoroutineContext()
             context.ensureActive()
             synchronized(lock) {
-                if (!inTime(operation)) return
+                if (!canContinue(operation)) return
             }
             val result = operation.pasteData ?: accessProvider(operation)
             var retained = false
@@ -261,7 +272,8 @@ internal class KittyClipboardHandler(
             context.ensureActive()
             synchronized(lock) {
                 val prepared = checkNotNull(reply)
-                if (inTime(operation) && repliesAllowed()) {
+                if (canContinue(operation) && repliesAllowed()) {
+                    if (prepared.statusOnly) operation.timeout?.cancel()
                     if (enqueue(prepared, operation)) {
                         reply = null
                     } else if (!prepared.statusOnly) {
@@ -282,23 +294,13 @@ internal class KittyClipboardHandler(
             } else {
                 request
             }
-        var returnedData: TerminalMimeClipboardResult.Data? = null
-        try {
-            val timeLeft = ACCESS_DEADLINE - operation.started.elapsedNow()
-            val delivered =
-                withTimeoutOrNull(timeLeft) {
-                    provider(hostRequest).also { returnedData = it as? TerminalMimeClipboardResult.Data }
-                } ?: return TerminalMimeClipboardResult.Failed
-            returnedData = null
-            return delivered
+        return try {
+            provider(hostRequest)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             // Host exception messages can contain clipboard contents.
-            return TerminalMimeClipboardResult.Failed
-        } finally {
-            // The timeout can win after the provider returns but before its value is delivered.
-            returnedData?.erase()
+            TerminalMimeClipboardResult.Failed
         }
     }
 
@@ -312,7 +314,7 @@ internal class KittyClipboardHandler(
             data.values.sumOf { it.size.toLong() } > operation.limit
         ) {
             synchronized(lock) {
-                if (inTime(operation)) sendStatus(false, "", Status.ENOSYS)
+                if (canContinue(operation)) sendStatus(false, "", Status.ENOSYS)
             }
             return false
         }
@@ -325,7 +327,7 @@ internal class KittyClipboardHandler(
                 OutboundWriter.ReplyLane.CLIPBOARD_OFFER.maxBytes,
             )
         synchronized(lock) {
-            if (inTime(operation)) {
+            if (canContinue(operation)) {
                 if (reply == null) {
                     sendStatus(false, "", Status.ENOSYS)
                     return false
@@ -393,17 +395,31 @@ internal class KittyClipboardHandler(
         val current = policy()
         val clipboard = current.clipboardPolicy
         val permission = if (operation.isWrite) clipboard.writePermission else clipboard.readPermission
+        val limit = if (operation.isWrite) clipboard.maxMimeWriteBytes else clipboard.maxDecodedBytes
         return permission == operation.permission &&
-            clipboard.maxDecodedBytes >= operation.limit &&
+            limit >= operation.limit &&
             (operation.isWrite || current.terminalResponsePolicy == HostControlPolicy.ALLOW)
     }
 
-    private fun inTime(operation: Access): Boolean = eligible(operation) && operation.started.elapsedNow() < ACCESS_DEADLINE
+    // Resolve expiry synchronously if the worker reaches the deadline before the timer runs.
+    private fun canContinue(operation: Access): Boolean {
+        if (!eligible(operation)) return false
+        if (operation.started.elapsedNow() < ACCESS_DEADLINE) return true
+        expire(operation)
+        return false
+    }
+
+    private fun expire(operation: Access) {
+        if (access !== operation || operation.committed || !eligible(operation)) return
+        revoke(operation)
+        sendStatus(operation.isWrite, operation.id, if (operation.isWrite) Status.EIO else Status.EBUSY)
+    }
 
     private fun repliesAllowed(): Boolean = !isClosed() && policy().terminalResponsePolicy == HostControlPolicy.ALLOW
 
     private fun revoke(operation: Access) {
         operation.revoked = true
+        operation.timeout?.cancel()
         operation.job?.cancel()
     }
 
@@ -442,18 +458,18 @@ internal class KittyClipboardHandler(
                 write = {
                     val admitted =
                         synchronized(lock) {
-                            if (!repliesAllowed() || operation != null && !inTime(operation)) {
-                                false
-                            } else {
-                                if (operation != null) {
-                                    operation.committed = true
-                                    if (snapshot != null) {
-                                        publishPasteGrant(operation, snapshot, password)
-                                        access = null
-                                    }
+                            if (!repliesAllowed()) return@synchronized false
+                            if (operation != null) {
+                                val ready = if (reply.statusOnly) eligible(operation) else canContinue(operation)
+                                if (!ready) return@synchronized false
+                                operation.committed = true
+                                operation.timeout?.cancel()
+                                if (snapshot != null) {
+                                    publishPasteGrant(operation, snapshot, password)
+                                    access = null
                                 }
-                                true
                             }
+                            true
                         }
                     if (admitted) reply.writeTo(output())
                 },
@@ -475,7 +491,16 @@ internal class KittyClipboardHandler(
         snapshot: TerminalMimeClipboardResult.Data,
         password: String,
     ) {
-        val grant = PasteGrant(password, operation.request.primary, operation.permission, operation.limit, timeSource.markNow(), snapshot)
+        val grant =
+            PasteGrant(
+                password,
+                operation.request.primary,
+                operation.permission,
+                operation.limit,
+                timeSource.markNow(),
+                snapshot,
+                operation.pasteOwner,
+            )
         pasteGrant = grant
         pasteTimeout =
             scope.launch {
@@ -487,7 +512,10 @@ internal class KittyClipboardHandler(
     }
 
     private fun release(operation: Access) {
-        if (access === operation && operation.providerFinished && !operation.queued) access = null
+        if (access === operation && operation.providerFinished && !operation.queued) {
+            operation.timeout?.cancel()
+            access = null
+        }
     }
 
     private class PasteGrant(
@@ -497,6 +525,7 @@ internal class KittyClipboardHandler(
         val limit: Int,
         val started: TimeMark,
         val data: TerminalMimeClipboardResult.Data,
+        val owner: TerminalSession.ClipboardPasteScope?,
     )
 
     private class Access(
@@ -506,10 +535,12 @@ internal class KittyClipboardHandler(
         val permission: TerminalClipboardPermission,
         val started: TimeMark,
         val pasteData: TerminalMimeClipboardResult.Data?,
+        val pasteOwner: TerminalSession.ClipboardPasteScope?,
     ) {
         val isWrite: Boolean get() = request is TerminalMimeClipboardRequest.Write
         val isPaste: Boolean get() = pasteData != null || request is TerminalMimeClipboardRequest.PasteSnapshot
         var job: Job? = null
+        var timeout: Job? = null
         var revoked = false
         var committed = false
         var queued = false
@@ -517,7 +548,6 @@ internal class KittyClipboardHandler(
     }
 
     private companion object {
-        const val MAX_UPLOAD_BYTES = 64 * 1024 * 1024
         const val MAX_PASTE_SNAPSHOT_BYTES = 5 * 1024 * 1024
         val ACCESS_DEADLINE = 8.seconds
         val PASTE_DEADLINE = 8.seconds

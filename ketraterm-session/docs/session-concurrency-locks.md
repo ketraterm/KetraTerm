@@ -545,17 +545,19 @@ representations as one clipboard update.
 The outbound lock serializes transfer admission, policy revocation, and reply
 commitment. Provider work and reply encoding run on the I/O dispatcher.
 One data reply reserves the shared owned-reply slot. Small status frames have
-a separate bounded reservation and use the same writer ordering. A reply
-starts only while its policy and deadline still hold. Once started, the writer
-finishes its framing unless the connector closes.
+a separate bounded reservation and use the same writer ordering. Data and paste
+offers start only while their policy and deadline hold. At expiry the session
+cancels the provider and queues a failure status when replies are allowed.
+An admitted completion status can wait for the writer. Once a reply starts,
+the writer finishes its framing unless the connector closes.
 
 A Kitty paste gesture submits a snapshot request through the same admission path.
 Its offer uses a separate bounded writer slot so the client can request data
 while the offer is leaving the writer. On commitment, the snapshot and one-time
 password move to the session grant under the outbound lock. One authenticated
 read takes ownership of that snapshot without any further native access.
-Expiry, replacement, mode reset, policy revocation, and session close erase
-retained snapshot bytes. See [MIME clipboard limits](../../docs/reference/protocol.md#kitty-mime-clipboard).
+Expiry, replacement, mode reset, binding disposal, policy or host consent
+revocation, and session close erase retained snapshot bytes. See [MIME clipboard limits](../../docs/reference/protocol.md#kitty-mime-clipboard).
 
 ## Tests
 

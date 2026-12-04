@@ -180,7 +180,9 @@ secret. Treat the learning file as sensitive. See the persistence setting in the
 
 Clipboard permissions control requests from programs running in a terminal,
 including nested SSH sessions. They are separate from your explicit copy and
-paste actions. OSC 52 and iTerm2 OSC 1337 Copy use the same clipboard write permission.
+paste actions. OSC 52, iTerm2 OSC 1337 Copy, and Kitty OSC 5522 use the same
+clipboard write permission and respect a pane's clipboard block. Kitty MIME
+writes have their own decoded byte limit in Settings.
 New configurations allow clipboard writes and ask before reads. You can change
 this in settings. Window manipulation is disabled by default.
 

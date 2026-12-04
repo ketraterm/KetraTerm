@@ -233,7 +233,7 @@ internal class TerminalPane private constructor(
                     }
                 ownedSearchBar = searchBar
                 val clipboardReadPrompt =
-                    SwingClipboardReadPrompt { message, decide ->
+                    SwingClipboardReadPrompt(onReadBlocked = tab.session::revokeClipboardPasteAuthorization) { message, decide ->
                         SwingMessageDialogs.showModeless(terminal, message, decide)
                     }
                 ownedClipboardReadPrompt = clipboardReadPrompt
