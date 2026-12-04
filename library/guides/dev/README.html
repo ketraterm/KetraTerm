@@ -27,9 +27,9 @@
 headless hosts. It provides streaming terminal parsing, grid and scrollback
 storage, input encoding, session management, and a reusable Swing component.
 Local PTY hosting, shell integration, and command completion are optional.</p>
-<p>The libraries target Java 25. Kotlin consumers need Kotlin 2.4 or newer; Java
-consumers can use the same public APIs. See <a href="docs/library/compatibility.html">library compatibility</a>
-for the supported compiler, runtime, and publication contracts.</p>
+<p>The libraries run on Java 21 or newer. Kotlin consumers need Kotlin 2.3.20 or
+newer. Java consumers can use the same public APIs. See
+<a href="docs/library/compatibility.html">library compatibility</a> for the full contracts.</p>
 <h2 id="features">Features</h2>
 <ul>
 <li>Unicode grapheme clusters, combining marks, wide characters, and emoji sequences</li>
@@ -118,7 +118,7 @@ The host owns the session and must close it when it is no longer needed.</p>
 the <a href="ketraterm-ui-swing/README.html#how-to-use">Swing example</a> for view setup.
 The <a href="ketraterm-examples/README.html">runnable suggestion example</a> embeds a real shell
 with independent popup and inline providers and bounded command/output context.
-The <a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/ketraterm-examples/host-integration/README.md">complete host example</a> covers process ownership,
+The <a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/ketraterm-examples/host-integration/README.md">complete host example</a> covers process ownership,
 settings, host actions, shell metadata, and a host-owned suggestion view.
 Its independent build uses Maven artifacts without application or workspace modules.</p>
 <h2 id="documentation">Documentation</h2>
@@ -127,7 +127,7 @@ protocol references, and contributor resources. The <a href="docs/terminal-featu
 describes supported capabilities; the <a href="docs/terminal-feature-gap-map.html">gap map</a>
 tracks remaining work. Consumer-visible changes are in the <a href="CHANGELOG.html">library changelog</a>.</p>
 <h2 id="development">Development</h2>
-<p>Use the JetBrains Runtime SDK pinned in the <a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/gradle/jbr-checksums.properties">runtime manifest</a>
+<p>Use the JetBrains Runtime SDK pinned in the <a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/gradle/jbr-checksums.properties">runtime manifest</a>
 and the included Gradle wrapper (<code>gradlew</code> / <code>gradlew.bat</code>). Set <code>JAVA_HOME</code> and
 IntelliJ&#39;s Gradle JVM to that SDK.</p>
 <pre><code class="language-bash">./gradlew :ketraterm-app:run
@@ -155,8 +155,8 @@ checks and product development commands.</p>
 <hr>
 <h2 id="license">License</h2>
 <p>Copyright 2026 Gagik Sargsyan. Licensed under the
-<a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/LICENSE">Apache License, Version 2.0</a>.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/README.md">View source on GitHub ↗</a></div></div></main></div>
+<a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/LICENSE">Apache License, Version 2.0</a>.</p>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/README.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>

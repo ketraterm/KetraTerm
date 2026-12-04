@@ -33,6 +33,7 @@ Product changes are recorded in the <a href="https://ketraterm.github.io/KetraTe
 <h2 id="unreleased">[Unreleased]</h2>
 <h3 id="improvements">Improvements</h3>
 <ul>
+<li>Support Java 21 and Kotlin 2.3.20 as the minimum versions for library consumers.</li>
 <li>Accept authenticated OSC 7577 program resume reports in opted-in local PTYs.</li>
 <li>Expose OSC 7501 program status through retained session records and workspace
 observation, with capability discovery and host policy controls.</li>
@@ -43,13 +44,19 @@ used for muted text in shells and TUIs.</li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <ul>
-<li>Preserve modifiers on Enter, Tab, and Backspace in Kitty disambiguation mode.
+<li><p>Complete Windows ConPTY shutdown when a pending output read holds up pipe
+closure after the child exits.</p>
+</li>
+<li><p>Preserve modifiers on Enter, Tab, and Backspace in Kitty disambiguation mode.
 Unmodified presses and repeats use their legacy bytes unless the application
 requests all keys as escape codes. Plain Backspace honors DECBKM, and requesting
-alternate key codes alone preserves the active keyboard encoding.</li>
-<li>Preserve keypad Enter and both AWT forms of keypad arrow keys in Swing.</li>
-<li>Preserve Shift+Enter in native Windows applications such as Codex CLI when
-ConPTY requests Win32 input mode.</li>
+alternate key codes alone preserves the active keyboard encoding.</p>
+</li>
+<li><p>Preserve keypad Enter and both AWT forms of keypad arrow keys in Swing.</p>
+</li>
+<li><p>Preserve Shift+Enter in native Windows applications such as Codex CLI when
+ConPTY requests Win32 input mode.</p>
+</li>
 </ul>
 <h2 id="101---2026-11-18">[1.0.1] - 2026-11-18</h2>
 <h3 id="improvements-1">Improvements</h3>
@@ -1070,7 +1077,7 @@ cmd.exe.</p>
 <li><p>Configurable typography, default colors, palettes, and scrollback capacity.</p>
 </li>
 </ul>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/CHANGELOG.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/CHANGELOG.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>

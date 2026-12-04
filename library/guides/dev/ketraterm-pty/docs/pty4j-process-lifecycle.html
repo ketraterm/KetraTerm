@@ -58,6 +58,9 @@ synchronously and owns parsing.</p>
 completed byte callbacks before <code>onClosed(exitCode)</code>. Reader EOF alone does not
 report closure while the process is still running. <code>PtyConnector.waitFor()</code>
 waits only for process exit; it is not an output-drain boundary.</p>
+<p>After ConPTY process exit, the watcher can cancel a pending Windows pipe read
+that blocks Pty4J&#39;s handle close. The reader retries a cancelled operation and
+still waits for backend EOF before the watcher reports closure.</p>
 <p>Daemon workers do not keep the JVM alive. Hosts must still close their sessions
 to release native resources.</p>
 <h2 id="failure-and-local-close">Failure and local close</h2>
@@ -118,7 +121,7 @@ Unix, or <code>cmd.exe</code> and <code>powershell.exe</code> on Windows. Its OS
 requires <code>node</code> on PATH and the repository&#39;s <code>tools/osc52/osc52.mjs</code>.
 Tests use explicit output/readiness signals and deadlines; skipped native tests
 do not establish platform support for the current environment.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/a7f72b1498f590a851efe686a65b341563156380/ketraterm-pty/docs/pty4j-process-lifecycle.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/ketraterm-pty/docs/pty4j-process-lifecycle.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../../../index.html"><img class="brand-mark" src="../../../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>
