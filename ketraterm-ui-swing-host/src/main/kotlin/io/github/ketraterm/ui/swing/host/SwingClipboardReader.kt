@@ -17,10 +17,14 @@ package io.github.ketraterm.ui.swing.host
 
 import io.github.ketraterm.host.TerminalClipboardPermission
 import io.github.ketraterm.host.TerminalClipboardReadRequest
+import io.github.ketraterm.host.TerminalMimeClipboardRequest
+import io.github.ketraterm.host.TerminalMimeClipboardResult
 import io.github.ketraterm.protocol.TerminalClipboardSelection
 import io.github.ketraterm.session.TerminalClipboardReadResult
 import io.github.ketraterm.ui.swing.settings.TerminalClipboardHandler
 import kotlinx.coroutines.*
+import java.awt.HeadlessException
+import java.awt.Toolkit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
@@ -51,20 +55,68 @@ public class SwingClipboardReader(
         message: String,
         clipboard: TerminalClipboardHandler,
     ): TerminalClipboardReadResult {
+        if (!authorize(request.permission, prompt, message)) return TerminalClipboardReadResult.Denied
+        return withContext(ioDispatcher) {
+            if (!nativeAccessActive.compareAndSet(false, true)) return@withContext TerminalClipboardReadResult.Unavailable
+            try {
+                readSelection(request.selection, clipboard)
+            } finally {
+                nativeAccessActive.set(false)
+            }
+        }
+    }
+
+    /**
+     * Executes a MIME clipboard operation with the same pane consent and native admission as text reads.
+     * Call on the EDT. Native clipboard work runs off the EDT and holds its slot until it returns.
+     */
+    public suspend fun accessMime(
+        request: TerminalMimeClipboardRequest,
+        prompt: SwingClipboardReadPrompt,
+        message: String,
+    ): TerminalMimeClipboardResult {
+        val write = request is TerminalMimeClipboardRequest.Write
+        if (!authorize(request.permission, prompt, message, forWrite = write)) return TerminalMimeClipboardResult.Denied
+        return withContext(ioDispatcher) {
+            val context = currentCoroutineContext()
+            context.ensureActive()
+            if (!nativeAccessActive.compareAndSet(false, true)) return@withContext TerminalMimeClipboardResult.Busy
+            try {
+                val toolkit = Toolkit.getDefaultToolkit()
+                val clipboard = if (request.primary) toolkit.systemSelection else toolkit.systemClipboard
+                if (clipboard == null) return@withContext TerminalMimeClipboardResult.Unavailable
+                currentCoroutineContext().ensureActive()
+                AwtMimeClipboard.access(clipboard, request, beforeWrite = context::ensureActive)
+            } catch (_: HeadlessException) {
+                TerminalMimeClipboardResult.Unavailable
+            } catch (_: IllegalStateException) {
+                ensureActive()
+                TerminalMimeClipboardResult.Busy
+            } finally {
+                nativeAccessActive.set(false)
+            }
+        }
+    }
+
+    private suspend fun authorize(
+        permission: TerminalClipboardPermission,
+        prompt: SwingClipboardReadPrompt,
+        message: String,
+        forWrite: Boolean = false,
+    ): Boolean {
         check(SwingUtilities.isEventDispatchThread())
         currentCoroutineContext().ensureActive()
-        if (prompt.isBlocked || request.permission == TerminalClipboardPermission.DENY) return TerminalClipboardReadResult.Denied
-        if (request.permission == TerminalClipboardPermission.PROMPT) {
-            if (prompting) return TerminalClipboardReadResult.Denied
+        if (prompt.isBlocked(forWrite) || permission == TerminalClipboardPermission.DENY) return false
+        if (permission == TerminalClipboardPermission.PROMPT) {
+            if (prompting) return false
             prompting = true
             try {
-                if (!prompt.request(message)) return TerminalClipboardReadResult.Denied
+                if (!prompt.request(message, forWrite)) return false
             } finally {
                 prompting = false
             }
         }
-        if (prompt.isBlocked) return TerminalClipboardReadResult.Denied
-        return withContext(ioDispatcher) { readSelection(request.selection, clipboard) }
+        return !prompt.isBlocked(forWrite)
     }
 
     private suspend fun readSelection(
@@ -73,31 +125,26 @@ public class SwingClipboardReader(
     ): TerminalClipboardReadResult {
         check(!SwingUtilities.isEventDispatchThread())
         currentCoroutineContext().ensureActive()
-        if (!nativeReadActive.compareAndSet(false, true)) return TerminalClipboardReadResult.Unavailable
-        try {
-            var clipboardTried = false
-            for (selector in selection.value) {
-                currentCoroutineContext().ensureActive()
-                val text =
-                    when (selector) {
-                        'c', 's' -> {
-                            if (clipboardTried) continue
-                            clipboardTried = true
-                            clipboard.readTextAsync()
-                        }
-                        'p' -> clipboard.readPrimarySelectionTextAsync()
-                        else -> continue
+        var clipboardTried = false
+        for (selector in selection.value) {
+            currentCoroutineContext().ensureActive()
+            val text =
+                when (selector) {
+                    'c', 's' -> {
+                        if (clipboardTried) continue
+                        clipboardTried = true
+                        clipboard.readTextAsync()
                     }
-                currentCoroutineContext().ensureActive()
-                if (text != null) return TerminalClipboardReadResult.Text(text)
-            }
-            return TerminalClipboardReadResult.Unavailable
-        } finally {
-            nativeReadActive.set(false)
+                    'p' -> clipboard.readPrimarySelectionTextAsync()
+                    else -> continue
+                }
+            currentCoroutineContext().ensureActive()
+            if (text != null) return TerminalClipboardReadResult.Text(text)
         }
+        return TerminalClipboardReadResult.Unavailable
     }
 
     private companion object {
-        val nativeReadActive = AtomicBoolean()
+        val nativeAccessActive = AtomicBoolean()
     }
 }

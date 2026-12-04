@@ -67,6 +67,7 @@ Built-in OSC commands use UTF-8. There is no locale encoding fallback or raw
 | Color stack (30001/30101) | Bare command or an empty semicolon; nonempty arguments reject the command. |
 | Hyperlinks (8) | Strict UTF-8; malformed or completed oversized commands end active link context without changing retained links. |
 | Clipboard (52 and 1337 Copy) | ASCII envelope and Base64-encoded UTF-8 text. Invalid payloads are rejected before consent or access. |
+| Kitty clipboard (5522) | ASCII metadata and strictly padded Base64. Write chunks may split a Base64 quartet. Malformed write packets discard the transfer. |
 | Progress (9;4) | ASCII decimal fields; malformed envelopes preserve prior progress and never become notifications. |
 | Pointer shape (22) | Exact ASCII CSS names from the supported subset, optionally prefixed with `=`; empty name restores host defaults. Unknown or malformed names leave state unchanged. |
 
@@ -85,6 +86,56 @@ policy controls permission, decoded size, and auditing for both envelopes.
 OSC 52 handles clipboard queries. OSC 1337 Copy sends no terminal reply.
 The parser reserves the OSC 1337 `Copy` subcommand
 and leaves other OSC 1337 subcommands available to custom handlers.
+
+## Kitty MIME clipboard
+
+[Kitty OSC 5522](https://sw.kovidgoyal.net/kitty/clipboard/) supports MIME type
+listing, reads, and multipart writes. A write accumulates representations and
+aliases in the requesting session. The host writes them in a single clipboard
+operation after the final packet. Unfinished writes expire after 60 seconds
+and are discarded on cancellation, hard terminal reset, or session close.
+The host clipboard provider reports the result before the session sends
+the terminal's write acknowledgement.
+
+The existing clipboard read and write settings govern access. Type listing
+uses the read setting and skips a consent dialog under Ask. Actual data reads
+and writes requiring consent prompt for each operation. The only password that
+grants access is a session-generated, single-use token from an explicit Paste
+action. Read and write completion replies require
+`HostPolicy.terminalResponsePolicy`. Denying replies suppresses reads while
+permitted writes can still finish. Session access expires after eight seconds.
+
+The configured clipboard byte limit applies to the sum of decoded representations.
+OSC 5522 also caps pending writes at 64 MiB, replies at 8 MiB of wire bytes,
+and requests at 64 MIME types. The standalone host exposes the native clipboard
+formats it can represent, including UTF-8 text, PNG images, and compatible
+native byte-stream formats. Embedded hosts can implement
+`HostEventSink.accessMimeClipboard` or the corresponding PTY/workspace callback.
+
+### Kitty paste events
+
+Applications enable and disable MIME paste offers with `CSI ?5522h` and
+`CSI ?5522l`. `CSI ?5522$p` reports the mode state on opted-in hosts.
+Both terminal resets disable the mode. While enabled, a Paste shortcut, menu
+action, or local middle-click paste sends an unsolicited OSC 5522 MIME list
+for the selected clipboard. The offer takes precedence over bracketed text
+paste. Supplying text through an input API still uses ordinary text paste.
+
+The offer includes a one-time password. Return it with a nonempty `name`
+(typically `Paste event`) on an OSC 5522 read from the same clipboard to
+retrieve the advertised snapshot. The session keeps one snapshot up to the
+smaller of the configured clipboard limit and 5 MiB. Formats outside that
+budget are omitted. The password expires after eight seconds and is cleared by
+use, replacement, mode reset, policy revocation, or session close. Missing or
+expired passwords use the ordinary read policy. A read policy of Ask permits
+the gesture without a second prompt. Explicit clipboard
+blocks still apply. Disabling terminal replies suppresses offers and data.
+
+Embedded hosts implement `TerminalMimeClipboardRequest.PasteSnapshot`, opt in
+with `TerminalHostModeCapability.KITTY_PASTE_EVENTS`, and call
+`TerminalSession.requestClipboardPaste` from trusted Paste actions.
+`SwingTerminal` routes its built-in clipboard and local middle-click actions
+automatically when the session enables the capability.
 
 ## Progress reporting
 
@@ -236,6 +287,7 @@ separate header and payload budgets.
 | XTGETTCAP | 4,096 bytes. |
 | Custom OSC | 4,096 bytes by default; configurable full-envelope limit, with a separate 4,096-byte header limit. |
 | OSC 52 and OSC 1337 Copy | Ordinary 4,096-byte limit. Eligible writes use a budget derived from the active decoded-text limit. |
+| Kitty OSC 5522 | 8,192 bytes per packet, including the code and metadata. |
 | Graphics APC | Separate header, encoded-chunk and decoded-transfer bounds; see [graphics collection](../../ketraterm-parser/docs/ansi-fsm-specification.md#graphics-apc-collection) and [resource limits](../development/kitty-graphics-contract.md#resource-limits). |
 
 Overflow stops collection and consumes through termination/cancellation without
@@ -265,6 +317,7 @@ text, or requests completion by itself; it adds no terminal-response allowlist e
 | Kitty colors (OSC 21) | Indices 0–255, `foreground`, `background`, `cursor`, `cursor_text`, `selection_foreground`, `selection_background`. Unknown keys receive `unknown=` plus unpadded Base64 of the original key. Palette permission gates the command; terminal-response permission additionally gates every reply. |
 | Kitty graphics (APC G) | Identified inline RGB/RGBA and PNG requests, including zlib transfers, validate actual data before success; unsupported formats/media/actions return fixed `ENOTSUP` errors. Queries require nonzero `i`. Quiet flags and terminal-response permission govern every reply; no window-manipulation permission is required. |
 | Program status (OSC 7501) | A supporting host with progress and terminal-response permissions replies with `OSC 7501 ; ? ST` in sequence order. |
+| Kitty clipboard (OSC 5522 and mode 5522) | Terminal-response permission governs type listings, user-triggered paste offers, data replies, and success or failure status frames. Clipboard permissions determine host access. |
 | Device identity | `TERM=xterm-256color`, `COLORTERM=truecolor`, VT420-class primary DA, and secondary DA. No DA3 unique identity. |
 | XTVERSION | Product/build identity from `CSI > q` or `CSI > 0 q`; see the [reply contract](#xtversion). |
 | Cursor position | One-based coordinates, relative to active origin/margins when origin mode is enabled. |
@@ -491,7 +544,7 @@ ANSI and DEC namespaces are independent.
 | DEC mouse encoding | 1005, 1006, 1015, 1016. |
 | DEC alternate screen | 47, 1047, 1049 report the active buffer. |
 | DEC Backarrow | 67 reports the application override or current host Backspace default. |
-| DEC host actions | 1042/1043 require host capability declarations. |
+| DEC host actions | 1042, 1043, and 5522 require host capability declarations. |
 
 Mode 3 reports the last DECCOLM selection, not measured window width. Mode 1048
 is an action and reports unsupported. Standalone declares supported bell actions;

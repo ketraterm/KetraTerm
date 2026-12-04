@@ -21,13 +21,13 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.swing.SwingUtilities
 
 /**
- * Cancellable read consent owned by one terminal pane. All operations belong to
+ * Cancellable clipboard consent owned by one terminal pane. All operations belong to
  * the EDT. The product presents its standard dialog and returns a handle that
  * closes it. No clipboard content is passed to the dialog.
  *
  * Cancellation and expiry clean up on the EDT, including for callers using other
  * coroutine dispatchers. Dismissal and pane disposal close the dialog before returning.
- * Blocking persists for this pane's lifetime, including later requests admitted with Allow.
+ * Read and write blocks persist independently for this pane's lifetime.
  * @param showDialog opens product UI, delivers a decision on the EDT, and returns its disposal handle.
  * @param messages host message bundle; choices keep their stable decision indices.
  */
@@ -66,20 +66,28 @@ public class SwingClipboardReadPrompt(
     }
 
     private var pending: PendingRequest? = null
-    private var blocked = false
+    private var readsBlocked = false
+    private var writesBlocked = false
     private var closed = false
 
     /** Whether this pane has been blocked or closed. */
     public val isBlocked: Boolean
-        get() {
-            check(SwingUtilities.isEventDispatchThread())
-            return blocked || closed
-        }
+        get() = isBlocked(forWrite = false)
+
+    internal fun isBlocked(forWrite: Boolean): Boolean {
+        check(SwingUtilities.isEventDispatchThread())
+        return closed || if (forWrite) writesBlocked else readsBlocked
+    }
 
     /** Suspends for one decision; concurrent requests cannot replace the current dialog. */
-    public suspend fun request(message: String): Boolean {
+    public suspend fun request(message: String): Boolean = request(message, forWrite = false)
+
+    internal suspend fun request(
+        message: String,
+        forWrite: Boolean,
+    ): Boolean {
         check(SwingUtilities.isEventDispatchThread())
-        if (isBlocked || pending != null) return false
+        if (isBlocked(forWrite) || pending != null) return false
         var request: PendingRequest? = null
         try {
             return suspendCancellableCoroutine { continuation ->
@@ -99,7 +107,9 @@ public class SwingClipboardReadPrompt(
                         check(SwingUtilities.isEventDispatchThread())
                         if (pending === current && continuation.isActive) {
                             val decision = Decision.entries.getOrNull(option ?: -1) ?: Decision.DENY
-                            if (decision == Decision.BLOCK) blocked = true
+                            if (decision == Decision.BLOCK) {
+                                if (forWrite) writesBlocked = true else readsBlocked = true
+                            }
                             decide(current, decision == Decision.ALLOW_ONCE)
                         }
                     }

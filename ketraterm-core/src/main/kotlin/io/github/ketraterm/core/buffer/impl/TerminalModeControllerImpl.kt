@@ -88,6 +88,10 @@ internal class TerminalModeControllerImpl(
         state.modes.isBracketedPasteEnabled = enabled
     }
 
+    override fun setKittyPasteEventsEnabled(enabled: Boolean) {
+        state.modes.isKittyPasteEventsEnabled = enabled
+    }
+
     override fun setFocusReportingEnabled(enabled: Boolean) {
         state.modes.isFocusReportingEnabled = enabled
     }

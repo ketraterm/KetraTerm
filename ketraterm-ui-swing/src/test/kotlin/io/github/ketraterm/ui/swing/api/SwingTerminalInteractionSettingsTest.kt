@@ -16,9 +16,10 @@
 package io.github.ketraterm.ui.swing.api
 
 import io.github.ketraterm.core.TerminalBuffers
-import io.github.ketraterm.host.HostPolicy
+import io.github.ketraterm.host.*
 import io.github.ketraterm.input.event.TerminalPasteEvent
 import io.github.ketraterm.input.policy.PasteControlPolicy
+import io.github.ketraterm.protocol.TerminalHostModeCapability
 import io.github.ketraterm.render.api.TerminalColorBehavior
 import io.github.ketraterm.render.api.TerminalRenderCursorShape
 import io.github.ketraterm.session.TerminalInputAdmission
@@ -721,6 +722,44 @@ class SwingTerminalInteractionSettingsTest {
             assertEquals(1, reads)
             assertNull(view.currentSelectionRange())
         }
+
+    @Test
+    fun `clipboard actions and local middle paste offer MIME data while supplied text stays bracketed`() {
+        val sources = mutableListOf<Boolean>()
+        val middleClickRequests = mutableListOf<SwingTerminalMiddleClickPasteRequest>()
+        fixture(
+            middleClickPasteHandler = { middleClickRequests += it },
+            pasteSnapshot = { request ->
+                assertTrue(request is TerminalMimeClipboardRequest.PasteSnapshot)
+                sources += request.primary
+                TerminalMimeClipboardResult.Data(mapOf("text/plain" to "copy".encodeToByteArray()))
+            },
+        ) {
+            settings = settings.copy { it.middleClickPasteSource = SwingPasteSource.PRIMARY_SELECTION }
+            view.reloadSettings()
+            dispatcher.scheduler.runCurrent()
+            feed("\u001b[?2004;5522h")
+
+            assertTrue(view.pasteClipboardText())
+            dispatcher.scheduler.runCurrent()
+            val clipboardOffer = output.toString(Charsets.UTF_8)
+            assertTrue(clipboardOffer.startsWith("\u001b]5522;type=read:status=OK:pw="))
+            output.reset()
+
+            click(MouseEvent.BUTTON2)
+            dispatcher.scheduler.runCurrent()
+            assertTrue(output.toString(Charsets.UTF_8).startsWith("\u001b]5522;type=read:status=OK:loc=primary:pw="))
+            assertEquals(listOf(false, true), sources)
+            assertEquals(0, reads + primaryReads)
+            assertTrue(middleClickRequests.isEmpty())
+            output.reset()
+
+            assertTrue(view.pasteText("supplied"))
+            dispatcher.scheduler.runCurrent()
+            assertEquals("\u001b[200~supplied\u001b[201~", output.toString(Charsets.UTF_8))
+            assertEquals(listOf(false, true), sources)
+        }
+    }
 
     @Test
     fun `custom middle paste receives one local request without accessing either clipboard`() {
@@ -1878,10 +1917,11 @@ class SwingTerminalInteractionSettingsTest {
         startSession: Boolean = true,
         middleClickPasteHandler: SwingTerminalMiddleClickPasteHandler? = null,
         smoothScrolling: Boolean = true,
+        pasteSnapshot: (suspend (TerminalMimeClipboardRequest) -> TerminalMimeClipboardResult)? = null,
         action: Fixture.() -> Unit,
     ) {
         SwingUtilities.invokeAndWait {
-            val fixture = Fixture(startSession, middleClickPasteHandler, smoothScrolling)
+            val fixture = Fixture(startSession, middleClickPasteHandler, smoothScrolling, pasteSnapshot)
             try {
                 fixture.action()
             } finally {
@@ -1896,6 +1936,7 @@ class SwingTerminalInteractionSettingsTest {
         startSession: Boolean,
         middleClickPasteHandler: SwingTerminalMiddleClickPasteHandler? = null,
         smoothScrolling: Boolean = true,
+        private val pasteSnapshot: (suspend (TerminalMimeClipboardRequest) -> TerminalMimeClipboardResult)? = null,
     ) {
         val dispatcher = StandardTestDispatcher()
         val output = ByteArrayOutputStream()
@@ -1924,6 +1965,18 @@ class SwingTerminalInteractionSettingsTest {
                 },
                 workerDispatcher = dispatcher,
                 ioDispatcher = dispatcher,
+                hostPolicy =
+                    if (pasteSnapshot != null) {
+                        HostPolicy(clipboardPolicy = TerminalClipboardPolicy(readPermission = TerminalClipboardPermission.PROMPT))
+                    } else {
+                        HostPolicy()
+                    },
+                modeReportCapabilities = if (pasteSnapshot != null) TerminalHostModeCapability.KITTY_PASTE_EVENTS else 0,
+                hostEvents =
+                    object : HostEventSink by HostEventSink.NONE {
+                        override suspend fun accessMimeClipboard(request: TerminalMimeClipboardRequest): TerminalMimeClipboardResult =
+                            pasteSnapshot?.invoke(request) ?: TerminalMimeClipboardResult.Unavailable
+                    },
             )
 
         var settings =

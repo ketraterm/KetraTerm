@@ -92,6 +92,7 @@ public final class io/github/ketraterm/protocol/DecPrivateMode {
 	public static final field GRAPHEME_CLUSTER I
 	public static final field INSTANCE Lio/github/ketraterm/protocol/DecPrivateMode;
 	public static final field IN_BAND_RESIZE_REPORTING I
+	public static final field KITTY_PASTE_EVENTS I
 	public static final field LEFT_RIGHT_MARGIN I
 	public static final field MOUSE_ANY_EVENT I
 	public static final field MOUSE_BUTTON_EVENT I
@@ -291,8 +292,44 @@ public final class io/github/ketraterm/protocol/TerminalGraphicsResult : java/la
 public final class io/github/ketraterm/protocol/TerminalHostModeCapability {
 	public static final field ALL I
 	public static final field INSTANCE Lio/github/ketraterm/protocol/TerminalHostModeCapability;
+	public static final field KITTY_PASTE_EVENTS I
 	public static final field POP_ON_BELL I
 	public static final field URGENT_BELL I
+}
+
+public final class io/github/ketraterm/protocol/TerminalKittyClipboardPacket {
+	public static final field CHUNK_BYTES I
+	public static final field COMMAND I
+	public static final field Companion Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Companion;
+	public static final field MAX_ID_LENGTH I
+	public static final field MAX_MIME_LENGTH I
+	public static final field MAX_TYPES I
+	public fun <init> (Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;Ljava/lang/String;ZLjava/lang/String;Ljava/util/List;Ljava/lang/String;ZLjava/lang/String;)V
+	public synthetic fun <init> (Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;Ljava/lang/String;ZLjava/lang/String;Ljava/util/List;Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEncodedData ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMime ()Ljava/lang/String;
+	public final fun getMimeTypes ()Ljava/util/List;
+	public final fun getOperation ()Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
+	public final fun getPrimary ()Z
+	public final fun getReadPassword ()Ljava/lang/String;
+	public final fun getValid ()Z
+}
+
+public final class io/github/ketraterm/protocol/TerminalKittyClipboardPacket$Companion {
+	public final fun isIdCharacter (C)Z
+	public final fun isMimeType (Ljava/lang/String;)Z
+}
+
+public final class io/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation : java/lang/Enum {
+	public static final field ALIAS Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
+	public static final field DATA Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
+	public static final field READ Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
+	public static final field UNKNOWN Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
+	public static final field WRITE Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
+	public static fun values ()[Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket$Operation;
 }
 
 public final class io/github/ketraterm/protocol/TerminalModeStatus {

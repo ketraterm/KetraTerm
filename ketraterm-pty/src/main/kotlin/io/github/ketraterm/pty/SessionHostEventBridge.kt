@@ -15,10 +15,7 @@
  */
 package io.github.ketraterm.pty
 
-import io.github.ketraterm.host.HostEventSink
-import io.github.ketraterm.host.TerminalClipboardPromptEvent
-import io.github.ketraterm.host.TerminalClipboardReadRequest
-import io.github.ketraterm.host.TerminalClipboardWriteEvent
+import io.github.ketraterm.host.*
 import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.ShellIntegrationEvent
@@ -140,6 +137,9 @@ internal class SessionHostEventBridge(
 
     override suspend fun read(request: TerminalClipboardReadRequest): TerminalClipboardReadResult =
         listener.readClipboard(checkNotNull(attachedSession) { "SessionHostEventBridge not attached" }, request)
+
+    override suspend fun accessMimeClipboard(request: TerminalMimeClipboardRequest): TerminalMimeClipboardResult =
+        listener.accessMimeClipboard(checkNotNull(attachedSession) { "SessionHostEventBridge not attached" }, request)
 
     private inline fun safeDispatch(block: (TerminalSession) -> Unit) {
         val session =

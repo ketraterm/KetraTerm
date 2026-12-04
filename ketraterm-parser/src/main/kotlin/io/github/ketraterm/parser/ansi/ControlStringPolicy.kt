@@ -15,6 +15,8 @@
  */
 package io.github.ketraterm.parser.ansi
 
+import io.github.ketraterm.protocol.TerminalKittyClipboardPacket
+
 /**
  * Ordinary resource ceilings for collected OSC/DCS bytes, including family prefixes
  * and separators, excluding introducers, terminators, and controls ignored by the FSM.
@@ -27,6 +29,7 @@ internal object ControlStringPolicy {
     const val MAX_STATUS_REQUEST_BYTES: Int = 64
     const val MAX_POINTER_SHAPE_BYTES: Int = 32
     const val MAX_COLOR_STACK_BYTES: Int = 6
+    const val MAX_KITTY_CLIPBOARD_PACKET_BYTES: Int = 8192
 
     const val ITERM2_COMMAND: Int = 1337
     const val ITERM2_COPY_KEY: String = "Copy="
@@ -35,6 +38,8 @@ internal object ControlStringPolicy {
     const val MAX_STRICT_OSC_WIRE_BYTES: Int = 4096
 
     fun hasStrictOscWireLimit(command: Int): Boolean = command == PROGRAM_STATUS_COMMAND || command == PROGRAM_RESUME_COMMAND
+
+    fun keepsOscControlBytes(command: Int): Boolean = hasStrictOscWireLimit(command) || command == TerminalKittyClipboardPacket.COMMAND
 
     fun matchesITerm2CopyKey(
         payload: ByteArray,
@@ -65,6 +70,7 @@ internal object ControlStringPolicy {
     ): Int =
         when (command) {
             22 -> MAX_POINTER_SHAPE_BYTES
+            TerminalKittyClipboardPacket.COMMAND -> MAX_KITTY_CLIPBOARD_PACKET_BYTES
             // Reserve two bytes for the introducer and one for BEL. ST is checked at dispatch.
             PROGRAM_STATUS_COMMAND, PROGRAM_RESUME_COMMAND -> MAX_STRICT_OSC_WIRE_BYTES - 3
             30001, 30101 -> MAX_COLOR_STACK_BYTES

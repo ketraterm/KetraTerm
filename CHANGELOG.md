@@ -14,6 +14,8 @@ Released versions: [1.0.1](#101---2026-11-18) · [1.0.0](#100---2026-11-17) ·
 ### Improvements
 
 - Accept iTerm2 OSC 1337 Copy text writes through the existing clipboard policy.
+- Support Kitty OSC 5522 MIME clipboard reads, type listing, and multipart writes through an embeddable host provider.
+- Support Kitty paste events (mode 5522) with one-time reads of user-triggered MIME clipboard snapshots.
 - Support Java 21 and Kotlin 2.3.20 as the minimum versions for library consumers.
 - Accept authenticated OSC 7577 program resume reports in opted-in local PTYs.
 - Expose OSC 7501 program status through retained session records and workspace

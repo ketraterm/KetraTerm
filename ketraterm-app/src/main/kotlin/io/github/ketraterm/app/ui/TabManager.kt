@@ -23,9 +23,7 @@ import io.github.ketraterm.app.appMessages
 import io.github.ketraterm.app.completion.StandaloneCompletionRegistry
 import io.github.ketraterm.app.completion.completionShellCapabilities
 import io.github.ketraterm.app.config.KetraTermSettings
-import io.github.ketraterm.host.TerminalClipboardPromptEvent
-import io.github.ketraterm.host.TerminalClipboardReadRequest
-import io.github.ketraterm.host.TerminalClipboardWriteEvent
+import io.github.ketraterm.host.*
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.TerminalHostModeCapability
 import io.github.ketraterm.protocol.TerminalProgramStatus
@@ -107,7 +105,7 @@ internal class TabManager(
             null
         }
     private val modeReportCapabilities =
-        TerminalHostModeCapability.POP_ON_BELL or
+        TerminalHostModeCapability.KITTY_PASTE_EVENTS or TerminalHostModeCapability.POP_ON_BELL or
             (if (attentionTaskbar != null) TerminalHostModeCapability.URGENT_BELL else 0)
     private val tabRoots = HashMap<String, SplitNode>()
     private val tabContainers = HashMap<String, JPanel>()
@@ -1358,6 +1356,20 @@ internal class TabManager(
                     pane.clipboardReadPrompt,
                     SwingClipboardPrompts.readQuestion(tab.profile.displayName),
                     TerminalClipboardHandler.SYSTEM,
+                )
+            }
+
+        override suspend fun accessMimeClipboard(
+            tab: TerminalWorkspaceTab,
+            request: TerminalMimeClipboardRequest,
+        ): TerminalMimeClipboardResult =
+            withContext(Dispatchers.Swing) {
+                if (shutdownStarted.get()) return@withContext TerminalMimeClipboardResult.Unavailable
+                val pane = panes.firstOrNull { it.tab === tab } ?: return@withContext TerminalMimeClipboardResult.Unavailable
+                clipboardReader.accessMime(
+                    request,
+                    pane.clipboardReadPrompt,
+                    SwingClipboardPrompts.mimeQuestion(tab.profile.displayName, request),
                 )
             }
 

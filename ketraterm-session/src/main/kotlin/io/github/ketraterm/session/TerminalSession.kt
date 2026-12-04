@@ -365,6 +365,7 @@ public class TerminalSession private constructor(
             }
         }
     private var clipboardReads: ClipboardReadHandler? = null
+    private var kittyClipboard: KittyClipboardHandler? = null
     private val bulkInputEncoder =
         createInputEncoder(
             object : TerminalInputState {
@@ -1522,6 +1523,7 @@ public class TerminalSession private constructor(
                     terminal.clearResponseBytes()
                 }
                 clipboardReads?.policyChanged()
+                kittyClipboard?.policyChanged()
             }
         }
     }
@@ -1628,6 +1630,23 @@ public class TerminalSession private constructor(
             }
         }
     }
+
+    /**
+     * Handles an explicit user Paste gesture with the negotiated Kitty MIME clipboard mode.
+     * Use only for a trusted UI action. If this returns false, use the normal text paste path.
+     * A true result claims the gesture while the offered formats and any reply are resolved
+     * asynchronously. A host must enable the mode capability and provide MIME paste snapshots.
+     *
+     * @param primary true for the platform primary selection, false for the ordinary clipboard.
+     */
+    public fun requestClipboardPaste(primary: Boolean = false): Boolean =
+        admitInput {
+            if (!TerminalModeBits.hasFlag(terminal.getModeBitsSnapshot(), TerminalModeBits.KITTY_PASTE_EVENTS)) return false
+            val clipboard = kittyClipboard ?: return false
+            clipboard.offerPaste(primary)
+            startupSubmission?.cancel(TerminalStartupCommandStatus.CANCELLED_BY_INPUT)
+            inputRevision++
+        } == TerminalInputAdmission.ACCEPTED
 
     /**
      * Admits one immutable semantic event with explicit lifecycle/capacity feedback.
@@ -2244,6 +2263,7 @@ public class TerminalSession private constructor(
         try {
             cleanup { connector.close() }
             cleanup { clipboardReads?.close() }
+            cleanup { kittyClipboard?.close() }
             cleanup {
                 runtime.shellCompletion
                     .close()
@@ -2656,6 +2676,19 @@ public class TerminalSession private constructor(
                     timeSource = clipboardReadTimeSource,
                 )
             session.clipboardReads = clipboardReads
+            val kittyClipboard =
+                KittyClipboardHandler(
+                    scope = session.sessionScope,
+                    ioDispatcher = ioDispatcher,
+                    lock = outboundWriteLock,
+                    writer = session.outboundWriter,
+                    output = { session.streamingOutput },
+                    policy = { sink.currentPolicy },
+                    isClosed = session::isSessionClosed,
+                    provider = hostEvents::accessMimeClipboard,
+                    timeSource = clipboardReadTimeSource,
+                )
+            session.kittyClipboard = kittyClipboard
             recordingHostEvents.progressReport = { state, percentage ->
                 if (!session.isClosed) session.progressTracker.update(state, percentage)
             }
@@ -2664,6 +2697,12 @@ public class TerminalSession private constructor(
                 session.drainResponses()
                 clipboardReads.request(request)
             }
+            recordingHostEvents.kittyClipboardPacket = { packet ->
+                session.drainResponses()
+                kittyClipboard.accept(packet)
+            }
+            recordingHostEvents.cancelKittyClipboardUpload = kittyClipboard::cancelUpload
+            recordingHostEvents.cancelKittyPasteAuthorization = kittyClipboard::discardPasteAuthorization
             return session
         }
     }
@@ -2696,6 +2735,21 @@ private class SessionHostEventSink(
     var progressReport: ((TerminalProgressState, Int) -> Unit)? = null
     var resizeConnector: ((Int, Int) -> Unit)? = null
     var clipboardReadRequest: ((TerminalClipboardReadRequest) -> Unit)? = null
+    var kittyClipboardPacket: ((TerminalKittyClipboardPacket) -> Unit)? = null
+    var cancelKittyClipboardUpload: (() -> Unit)? = null
+    var cancelKittyPasteAuthorization: (() -> Unit)? = null
+
+    override fun terminalKittyClipboardPacket(packet: TerminalKittyClipboardPacket) {
+        checkNotNull(kittyClipboardPacket).invoke(packet)
+    }
+
+    override fun discardKittyPasteAuthorization() {
+        checkNotNull(cancelKittyPasteAuthorization).invoke()
+    }
+
+    override fun discardKittyClipboardUpload() {
+        checkNotNull(cancelKittyClipboardUpload).invoke()
+    }
 
     override fun terminalClipboardReadRequested(request: TerminalClipboardReadRequest) {
         checkNotNull(clipboardReadRequest).invoke(request)

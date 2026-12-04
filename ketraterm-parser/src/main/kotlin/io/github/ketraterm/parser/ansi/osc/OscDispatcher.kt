@@ -17,10 +17,7 @@ package io.github.ketraterm.parser.ansi.osc
 
 import io.github.ketraterm.parser.ansi.ControlStringPolicy
 import io.github.ketraterm.parser.api.TerminalCustomOscHandler
-import io.github.ketraterm.parser.spi.TerminalCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgramResumeCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgramStatusCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgressCommandSink
+import io.github.ketraterm.parser.spi.*
 import io.github.ketraterm.parser.utf8.Utf8DecodeResult
 import io.github.ketraterm.parser.utf8.Utf8Decoder
 import io.github.ketraterm.protocol.*
@@ -54,6 +51,12 @@ internal class OscDispatcher {
         val command = ControlStringPolicy.oscCommand(payload, commandEnd)
         if (separator < 0 && command != 104 && command !in 110..112 && command != 30001 && command != 30101) return
         val dataStart = if (separator >= 0) separator + 1 else length
+        if (command == TerminalKittyClipboardPacket.COMMAND) {
+            (sink as? TerminalKittyClipboardCommandSink)?.let {
+                KittyClipboardDispatcher.dispatch(it, payload, dataStart, length, overflowed)
+            }
+            return
+        }
         val isITerm2Copy =
             command == ControlStringPolicy.ITERM2_COMMAND && ControlStringPolicy.matchesITerm2CopyKey(payload, dataStart, length)
         val customLimit = if (customOscHandler != null) customOscPayloadLimitBytes else 0

@@ -26,6 +26,9 @@ public object TerminalHostModeCapability {
     /** Host can raise its window on BEL. */
     public const val POP_ON_BELL: Int = 4
 
+    /** Host takes a MIME clipboard snapshot for explicit Paste actions. */
+    public const val KITTY_PASTE_EVENTS: Int = 8
+
     /** All defined bits, for validating host configuration. */
-    public const val ALL: Int = URGENT_BELL or POP_ON_BELL
+    public const val ALL: Int = URGENT_BELL or POP_ON_BELL or KITTY_PASTE_EVENTS
 }

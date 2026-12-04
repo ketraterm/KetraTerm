@@ -1,4 +1,4 @@
-public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketraterm/parser/spi/TerminalAsciiCommandSink, io/github/ketraterm/parser/spi/TerminalProgramResumeCommandSink, io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink, io/github/ketraterm/parser/spi/TerminalProgressCommandSink {
+public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketraterm/parser/spi/TerminalAsciiCommandSink, io/github/ketraterm/parser/spi/TerminalKittyClipboardCommandSink, io/github/ketraterm/parser/spi/TerminalProgramResumeCommandSink, io/github/ketraterm/parser/spi/TerminalProgramStatusCommandSink, io/github/ketraterm/parser/spi/TerminalProgressCommandSink {
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;)V
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;Lio/github/ketraterm/host/HostEventSink;)V
 	public fun <init> (Lio/github/ketraterm/core/api/TerminalBuffer;Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/HostPolicy;)V
@@ -33,6 +33,7 @@ public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketra
 	public fun deleteLines (I)V
 	public fun deminimizeWindow ()V
 	public fun disableKeyModifierOption (I)V
+	public fun discardKittyClipboardUpload ()V
 	public fun endHyperlink ()V
 	public fun eraseCharacters (I)V
 	public fun eraseInDisplay (IZ)V
@@ -52,6 +53,7 @@ public final class io/github/ketraterm/host/HostCommandAdapter : io/github/ketra
 	public fun insertColumns (I)V
 	public fun insertLines (I)V
 	public fun isAlternateScreenActive ()Z
+	public fun kittyClipboard (Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket;)V
 	public fun lineFeed ()V
 	public fun lowerWindow ()V
 	public fun minimizeWindow ()V
@@ -163,10 +165,13 @@ public final class io/github/ketraterm/host/HostControlPolicy : java/lang/Enum {
 public abstract interface class io/github/ketraterm/host/HostEventSink {
 	public static final field Companion Lio/github/ketraterm/host/HostEventSink$Companion;
 	public static final field NONE Lio/github/ketraterm/host/HostEventSink;
+	public fun accessMimeClipboard (Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun bell ()V
 	public fun columnModeChanged (II)V
 	public fun currentWorkingDirectoryChanged (Ljava/lang/String;)V
 	public fun deminimizeWindow ()V
+	public fun discardKittyClipboardUpload ()V
+	public fun discardKittyPasteAuthorization ()V
 	public fun getProgramResumeCapture ()Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;
 	public fun getSupportsProgramStatus ()Z
 	public fun hyperlinkRegistered (ILjava/lang/String;Ljava/lang/String;)V
@@ -190,6 +195,7 @@ public abstract interface class io/github/ketraterm/host/HostEventSink {
 	public fun terminalClipboardReadRequested (Lio/github/ketraterm/host/TerminalClipboardReadRequest;)V
 	public fun terminalClipboardRequest (Lio/github/ketraterm/host/TerminalClipboardAuditEvent;)V
 	public fun terminalClipboardWrite (Lio/github/ketraterm/host/TerminalClipboardWriteEvent;)V
+	public fun terminalKittyClipboardPacket (Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket;)V
 	public abstract fun windowTitleChanged (Ljava/lang/String;)V
 }
 
@@ -197,9 +203,12 @@ public final class io/github/ketraterm/host/HostEventSink$Companion {
 }
 
 public final class io/github/ketraterm/host/HostEventSink$DefaultImpls {
+	public static fun accessMimeClipboard (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun columnModeChanged (Lio/github/ketraterm/host/HostEventSink;II)V
 	public static fun currentWorkingDirectoryChanged (Lio/github/ketraterm/host/HostEventSink;Ljava/lang/String;)V
 	public static fun deminimizeWindow (Lio/github/ketraterm/host/HostEventSink;)V
+	public static fun discardKittyClipboardUpload (Lio/github/ketraterm/host/HostEventSink;)V
+	public static fun discardKittyPasteAuthorization (Lio/github/ketraterm/host/HostEventSink;)V
 	public static fun getProgramResumeCapture (Lio/github/ketraterm/host/HostEventSink;)Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;
 	public static fun getSupportsProgramStatus (Lio/github/ketraterm/host/HostEventSink;)Z
 	public static fun hyperlinkRegistered (Lio/github/ketraterm/host/HostEventSink;ILjava/lang/String;Ljava/lang/String;)V
@@ -221,6 +230,7 @@ public final class io/github/ketraterm/host/HostEventSink$DefaultImpls {
 	public static fun terminalClipboardReadRequested (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/TerminalClipboardReadRequest;)V
 	public static fun terminalClipboardRequest (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/TerminalClipboardAuditEvent;)V
 	public static fun terminalClipboardWrite (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/TerminalClipboardWriteEvent;)V
+	public static fun terminalKittyClipboardPacket (Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket;)V
 }
 
 public final class io/github/ketraterm/host/HostPolicy {
@@ -410,6 +420,113 @@ public final class io/github/ketraterm/host/TerminalClipboardWriteEvent {
 	public final fun getAudit ()Lio/github/ketraterm/host/TerminalClipboardAuditEvent;
 	public final fun getSelection ()Ljava/lang/String;
 	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/ketraterm/host/TerminalMimeClipboardRequest {
+	public abstract fun getPermission ()Lio/github/ketraterm/host/TerminalClipboardPermission;
+	public abstract fun getPrimary ()Z
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardRequest$PasteSnapshot : io/github/ketraterm/host/TerminalMimeClipboardRequest {
+	public fun <init> (ZI)V
+	public final fun component1 ()Z
+	public final fun component2 ()I
+	public final fun copy (ZI)Lio/github/ketraterm/host/TerminalMimeClipboardRequest$PasteSnapshot;
+	public static synthetic fun copy$default (Lio/github/ketraterm/host/TerminalMimeClipboardRequest$PasteSnapshot;ZIILjava/lang/Object;)Lio/github/ketraterm/host/TerminalMimeClipboardRequest$PasteSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxBytes ()I
+	public fun getPermission ()Lio/github/ketraterm/host/TerminalClipboardPermission;
+	public fun getPrimary ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardRequest$Read : io/github/ketraterm/host/TerminalMimeClipboardRequest {
+	public fun <init> (ZLio/github/ketraterm/host/TerminalClipboardPermission;Ljava/util/List;I)V
+	public final fun component1 ()Z
+	public final fun component2 ()Lio/github/ketraterm/host/TerminalClipboardPermission;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()I
+	public final fun copy (ZLio/github/ketraterm/host/TerminalClipboardPermission;Ljava/util/List;I)Lio/github/ketraterm/host/TerminalMimeClipboardRequest$Read;
+	public static synthetic fun copy$default (Lio/github/ketraterm/host/TerminalMimeClipboardRequest$Read;ZLio/github/ketraterm/host/TerminalClipboardPermission;Ljava/util/List;IILjava/lang/Object;)Lio/github/ketraterm/host/TerminalMimeClipboardRequest$Read;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxBytes ()I
+	public final fun getMimeTypes ()Ljava/util/List;
+	public fun getPermission ()Lio/github/ketraterm/host/TerminalClipboardPermission;
+	public fun getPrimary ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardRequest$Write : io/github/ketraterm/host/TerminalMimeClipboardRequest {
+	public fun <init> (ZLio/github/ketraterm/host/TerminalClipboardPermission;Ljava/util/Map;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Lio/github/ketraterm/host/TerminalClipboardPermission;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun copy (ZLio/github/ketraterm/host/TerminalClipboardPermission;Ljava/util/Map;)Lio/github/ketraterm/host/TerminalMimeClipboardRequest$Write;
+	public static synthetic fun copy$default (Lio/github/ketraterm/host/TerminalMimeClipboardRequest$Write;ZLio/github/ketraterm/host/TerminalClipboardPermission;Ljava/util/Map;ILjava/lang/Object;)Lio/github/ketraterm/host/TerminalMimeClipboardRequest$Write;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getPermission ()Lio/github/ketraterm/host/TerminalClipboardPermission;
+	public fun getPrimary ()Z
+	public final fun getRepresentations ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class io/github/ketraterm/host/TerminalMimeClipboardResult {
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardResult$Busy : io/github/ketraterm/host/TerminalMimeClipboardResult {
+	public static final field INSTANCE Lio/github/ketraterm/host/TerminalMimeClipboardResult$Busy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardResult$Data : io/github/ketraterm/host/TerminalMimeClipboardResult {
+	public fun <init> (Ljava/util/Map;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Lio/github/ketraterm/host/TerminalMimeClipboardResult$Data;
+	public static synthetic fun copy$default (Lio/github/ketraterm/host/TerminalMimeClipboardResult$Data;Ljava/util/Map;ILjava/lang/Object;)Lio/github/ketraterm/host/TerminalMimeClipboardResult$Data;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRepresentations ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardResult$Denied : io/github/ketraterm/host/TerminalMimeClipboardResult {
+	public static final field INSTANCE Lio/github/ketraterm/host/TerminalMimeClipboardResult$Denied;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardResult$Failed : io/github/ketraterm/host/TerminalMimeClipboardResult {
+	public static final field INSTANCE Lio/github/ketraterm/host/TerminalMimeClipboardResult$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardResult$TooLarge : io/github/ketraterm/host/TerminalMimeClipboardResult {
+	public static final field INSTANCE Lio/github/ketraterm/host/TerminalMimeClipboardResult$TooLarge;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardResult$Unavailable : io/github/ketraterm/host/TerminalMimeClipboardResult {
+	public static final field INSTANCE Lio/github/ketraterm/host/TerminalMimeClipboardResult$Unavailable;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/host/TerminalMimeClipboardResult$Written : io/github/ketraterm/host/TerminalMimeClipboardResult {
+	public static final field INSTANCE Lio/github/ketraterm/host/TerminalMimeClipboardResult$Written;
+	public fun equals (Ljava/lang/Object;)Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

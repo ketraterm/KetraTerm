@@ -169,6 +169,10 @@ internal class TerminalModes : TerminalInputState {
         updateBits { XtermKeyResourceBits.withFormat(it, resource, value) }
     }
 
+    var isKittyPasteEventsEnabled: Boolean
+        get() = TerminalModeBits.hasFlag(currentBits, TerminalModeBits.KITTY_PASTE_EVENTS)
+        set(value) = setFlag(TerminalModeBits.KITTY_PASTE_EVENTS, value)
+
     fun resetKeyModifierOptions() {
         updateBits { it and XtermKeyResourceBits.MODIFIER_MASK.inv() }
     }

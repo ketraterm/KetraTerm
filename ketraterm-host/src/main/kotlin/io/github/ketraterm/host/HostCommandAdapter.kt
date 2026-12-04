@@ -21,10 +21,7 @@ import io.github.ketraterm.core.api.TerminalModeBits
 import io.github.ketraterm.core.model.CellColor
 import io.github.ketraterm.core.model.UnderlineStyle
 import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
-import io.github.ketraterm.parser.spi.TerminalAsciiCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgramResumeCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgramStatusCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgressCommandSink
+import io.github.ketraterm.parser.spi.*
 import io.github.ketraterm.protocol.*
 import io.github.ketraterm.protocol.keyboard.KittyKeyboardFlagApplicationMode
 import io.github.ketraterm.protocol.keyboard.KittyKeyboardProgressiveFlag
@@ -75,6 +72,7 @@ public class HostCommandAdapter
         private val modeReportCapabilities: Int = 0,
         @Volatile private var defaultBackarrowSendsBackspace: Boolean = false,
     ) : TerminalAsciiCommandSink,
+        TerminalKittyClipboardCommandSink,
         TerminalProgressCommandSink,
         TerminalProgramStatusCommandSink,
         TerminalProgramResumeCommandSink {
@@ -276,6 +274,7 @@ public class HostCommandAdapter
 
         override fun softReset() {
             terminal.softReset()
+            hostEvents.discardKittyPasteAuthorization()
             activeHyperlinkUri = null
             activeHyperlinkId = null
             activeHyperlinkNumericId = 0
@@ -285,6 +284,8 @@ public class HostCommandAdapter
             val previousPalette = terminal.palette
             val hadHyperlinks = hyperlinkIds.isNotEmpty()
             terminal.reset()
+            discardKittyClipboardUpload()
+            hostEvents.discardKittyPasteAuthorization()
             requestedPointerShape = null
             activeHyperlinkUri = null
             activeHyperlinkId = null
@@ -662,6 +663,11 @@ public class HostCommandAdapter
                 DecPrivateMode.GRAPHEME_CLUSTER -> Unit
                 DecPrivateMode.COLOR_SCHEME_REPORTING -> terminal.setColorSchemeReportingEnabled(enable)
                 DecPrivateMode.IN_BAND_RESIZE_REPORTING -> terminal.setInBandResizeReportingEnabled(enable)
+                DecPrivateMode.KITTY_PASTE_EVENTS -> {
+                    if (modeReportCapabilities and TerminalHostModeCapability.KITTY_PASTE_EVENTS == 0) return
+                    terminal.setKittyPasteEventsEnabled(enable)
+                    if (!enable) hostEvents.discardKittyPasteAuthorization()
+                }
                 DecPrivateMode.BELL_IS_URGENT -> terminal.setBellIsUrgent(enable)
                 DecPrivateMode.POP_ON_BELL -> terminal.setPopOnBell(enable)
             }
@@ -1001,6 +1007,14 @@ public class HostCommandAdapter
                 TerminalClipboardDecision.ALLOWED_BY_POLICY, TerminalClipboardDecision.PROMPT_REQUIRED -> policy.maxDecodedBytes
                 else -> 0
             }
+        }
+
+        override fun kittyClipboard(packet: TerminalKittyClipboardPacket) {
+            hostEvents.terminalKittyClipboardPacket(packet)
+        }
+
+        override fun discardKittyClipboardUpload() {
+            hostEvents.discardKittyClipboardUpload()
         }
 
         override fun requestClipboard(

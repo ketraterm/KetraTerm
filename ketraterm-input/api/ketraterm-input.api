@@ -18,6 +18,34 @@ public final class io/github/ketraterm/input/TerminalInputEncoders {
 	public static synthetic fun create$default (Lio/github/ketraterm/core/api/TerminalInputState;Lio/github/ketraterm/protocol/host/TerminalHostOutput;Lio/github/ketraterm/input/policy/TerminalInputPolicy;ILjava/lang/Object;)Lio/github/ketraterm/input/api/TerminalInputEncoder;
 }
 
+public final class io/github/ketraterm/input/TerminalKittyClipboardReply : java/lang/AutoCloseable {
+	public static final field Companion Lio/github/ketraterm/input/TerminalKittyClipboardReply$Companion;
+	public fun close ()V
+	public final fun getByteCount ()I
+	public final fun getStatusOnly ()Z
+	public final fun writeTo (Lio/github/ketraterm/protocol/host/TerminalHostOutput;)V
+}
+
+public final class io/github/ketraterm/input/TerminalKittyClipboardReply$Companion {
+	public final fun mimeList (Ljava/lang/String;ZLjava/util/Set;I)Lio/github/ketraterm/input/TerminalKittyClipboardReply;
+	public final fun pasteOffer (ZLjava/util/Set;Ljava/lang/String;I)Lio/github/ketraterm/input/TerminalKittyClipboardReply;
+	public final fun read (Ljava/lang/String;ZLjava/util/Map;I)Lio/github/ketraterm/input/TerminalKittyClipboardReply;
+	public final fun status (ZLjava/lang/String;Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;)Lio/github/ketraterm/input/TerminalKittyClipboardReply;
+}
+
+public final class io/github/ketraterm/input/TerminalKittyClipboardReply$Status : java/lang/Enum {
+	public static final field DONE Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static final field EBUSY Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static final field EFBIG Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static final field EINVAL Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static final field EIO Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static final field ENOSYS Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static final field EPERM Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+	public static fun values ()[Lio/github/ketraterm/input/TerminalKittyClipboardReply$Status;
+}
+
 public abstract interface class io/github/ketraterm/input/api/TerminalInputEncoder {
 	public abstract fun encodeFocus (Lio/github/ketraterm/input/event/TerminalFocusEvent;)V
 	public abstract fun encodeKey (Lio/github/ketraterm/input/event/TerminalKeyEvent;)V

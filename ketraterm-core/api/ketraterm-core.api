@@ -22,6 +22,7 @@ public final class io/github/ketraterm/core/api/TerminalBuffer$DefaultImpls {
 	public static fun requestProgramStatusSupport (Lio/github/ketraterm/core/api/TerminalBuffer;)V
 	public static fun requestTerminalVersion (Lio/github/ketraterm/core/api/TerminalBuffer;)V
 	public static synthetic fun resize$default (Lio/github/ketraterm/core/api/TerminalBuffer;IIIILjava/lang/Object;)Lkotlin/Pair;
+	public static fun setKittyPasteEventsEnabled (Lio/github/ketraterm/core/api/TerminalBuffer;Z)V
 	public static fun setTerminfoBackspaceDefault (Lio/github/ketraterm/core/api/TerminalBuffer;Z)V
 	public static fun setWin32InputEnabled (Lio/github/ketraterm/core/api/TerminalBuffer;Z)V
 	public static fun writeAscii (Lio/github/ketraterm/core/api/TerminalBuffer;[BII)V
@@ -184,6 +185,7 @@ public final class io/github/ketraterm/core/api/TerminalModeBits {
 	public static final field KITTY_KEYBOARD_FLAGS_MASK J
 	public static final field KITTY_KEYBOARD_FLAGS_SHIFT I
 	public static final field KITTY_KEYBOARD_FLAGS_WIDTH I
+	public static final field KITTY_PASTE_EVENTS J
 	public static final field LEFT_RIGHT_MARGIN_MODE J
 	public static final field MODIFY_OTHER_KEYS_EXPLICITLY_DISABLED I
 	public static final field MODIFY_OTHER_KEYS_MASK J
@@ -244,6 +246,7 @@ public abstract interface class io/github/ketraterm/core/api/TerminalModeControl
 	public abstract fun setKeyFormatOption (II)V
 	public abstract fun setKeyModifierOption (II)V
 	public abstract fun setKittyKeyboardFlags (I)V
+	public fun setKittyPasteEventsEnabled (Z)V
 	public abstract fun setLeftRightMarginMode (Z)V
 	public abstract fun setModifyOtherKeysMode (I)V
 	public abstract fun setMouseEncodingMode (Lio/github/ketraterm/protocol/MouseEncodingMode;)V
@@ -264,6 +267,7 @@ public abstract interface class io/github/ketraterm/core/api/TerminalModeControl
 
 public final class io/github/ketraterm/core/api/TerminalModeController$DefaultImpls {
 	public static synthetic fun resetPaletteColors$default (Lio/github/ketraterm/core/api/TerminalModeController;[IIILjava/lang/Object;)V
+	public static fun setKittyPasteEventsEnabled (Lio/github/ketraterm/core/api/TerminalModeController;Z)V
 	public static fun setWin32InputEnabled (Lio/github/ketraterm/core/api/TerminalModeController;Z)V
 }
 
@@ -359,6 +363,7 @@ public final class io/github/ketraterm/core/api/TerminalRenderBuffer$DefaultImpl
 	public static fun readRenderFrameForAbsoluteRange (Lio/github/ketraterm/core/api/TerminalRenderBuffer;JJLio/github/ketraterm/render/api/TerminalRenderFrameConsumer;)V
 	public static fun requestProgramStatusSupport (Lio/github/ketraterm/core/api/TerminalRenderBuffer;)V
 	public static fun requestTerminalVersion (Lio/github/ketraterm/core/api/TerminalRenderBuffer;)V
+	public static fun setKittyPasteEventsEnabled (Lio/github/ketraterm/core/api/TerminalRenderBuffer;Z)V
 	public static fun setTerminfoBackspaceDefault (Lio/github/ketraterm/core/api/TerminalRenderBuffer;Z)V
 	public static fun setWin32InputEnabled (Lio/github/ketraterm/core/api/TerminalRenderBuffer;Z)V
 	public static fun writeAscii (Lio/github/ketraterm/core/api/TerminalRenderBuffer;[BII)V

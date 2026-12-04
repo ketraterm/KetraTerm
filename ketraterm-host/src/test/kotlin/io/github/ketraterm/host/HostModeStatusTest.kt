@@ -59,6 +59,7 @@ class HostModeStatusTest {
         "true,1049,2",
         "true,2004,2",
         "true,2026,2",
+        "true,5522,2",
     )
     fun everySupportedModeReportsDefaultSetAndReset(
         privateMode: Boolean,
@@ -78,6 +79,26 @@ class HostModeStatusTest {
         assertEquals("\u001B[$prefix$mode;1\$y", drain(buffer))
         parser.accept((sequence + "l" + sequence + "\$p").encodeToByteArray())
         assertEquals("\u001B[$prefix$mode;2\$y", drain(buffer))
+    }
+
+    @Test
+    fun kittyPasteModeRequiresHostSupportAndResetsWithTheTerminal() {
+        val query = "\u001b[?5522\$p"
+        val enable = "\u001b[?5522h"
+        val unsupported = TerminalBuffers.create(10, 3)
+        val unsupportedParser = TerminalParsers.create(HostCommandAdapter(unsupported))
+        unsupportedParser.accept((enable + query).encodeToByteArray())
+        assertEquals("\u001b[?5522;0\$y", drain(unsupported))
+
+        val supported = TerminalBuffers.create(10, 3)
+        val supportedParser =
+            TerminalParsers.create(HostCommandAdapter(supported, modeReportCapabilities = TerminalHostModeCapability.KITTY_PASTE_EVENTS))
+        for (reset in listOf("\u001b[!p", "\u001bc")) {
+            for (byte in (enable + query + reset + query).encodeToByteArray()) {
+                supportedParser.accept(byteArrayOf(byte))
+            }
+            assertEquals("\u001b[?5522;1\$y\u001b[?5522;2\$y", drain(supported))
+        }
     }
 
     @Test

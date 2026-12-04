@@ -25,6 +25,7 @@ public final class io/github/ketraterm/pty/PtyConnectors {
 public abstract interface class io/github/ketraterm/pty/PtyEventListener {
 	public static final field Companion Lio/github/ketraterm/pty/PtyEventListener$Companion;
 	public static final field NONE Lio/github/ketraterm/pty/PtyEventListener;
+	public fun accessMimeClipboard (Lio/github/ketraterm/session/TerminalSession;Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun bell (Lio/github/ketraterm/session/TerminalSession;)V
 	public fun columnModeChanged (Lio/github/ketraterm/session/TerminalSession;II)V
 	public fun currentWorkingDirectoryChanged (Lio/github/ketraterm/session/TerminalSession;Ljava/lang/String;)V
@@ -53,6 +54,7 @@ public final class io/github/ketraterm/pty/PtyEventListener$Companion {
 }
 
 public final class io/github/ketraterm/pty/PtyEventListener$DefaultImpls {
+	public static fun accessMimeClipboard (Lio/github/ketraterm/pty/PtyEventListener;Lio/github/ketraterm/session/TerminalSession;Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun columnModeChanged (Lio/github/ketraterm/pty/PtyEventListener;Lio/github/ketraterm/session/TerminalSession;II)V
 	public static fun currentWorkingDirectoryChanged (Lio/github/ketraterm/pty/PtyEventListener;Lio/github/ketraterm/session/TerminalSession;Ljava/lang/String;)V
 	public static fun deminimizeWindow (Lio/github/ketraterm/pty/PtyEventListener;Lio/github/ketraterm/session/TerminalSession;)V

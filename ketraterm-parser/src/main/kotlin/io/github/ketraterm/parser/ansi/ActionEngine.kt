@@ -21,8 +21,10 @@ import io.github.ketraterm.parser.ansi.osc.OscDispatcher
 import io.github.ketraterm.parser.api.TerminalCustomOscHandler
 import io.github.ketraterm.parser.runtime.ParserState
 import io.github.ketraterm.parser.spi.TerminalCommandSink
+import io.github.ketraterm.parser.spi.TerminalKittyClipboardCommandSink
 import io.github.ketraterm.protocol.ControlCode
 import io.github.ketraterm.protocol.TerminalGraphicsCommand
+import io.github.ketraterm.protocol.TerminalKittyClipboardPacket
 
 /**
  * Executes parser-internal FSM actions against [ParserState].
@@ -209,7 +211,7 @@ internal class ActionEngine(
                         putOscControlByte(state, byteValue)
                         // A strict OSC terminator requires ESC and backslash to be adjacent.
                         state.fsmState =
-                            if (ControlStringPolicy.hasStrictOscWireLimit(state.payloadCode) ||
+                            if (ControlStringPolicy.keepsOscControlBytes(state.payloadCode) ||
                                 state.payloadCode == ControlStringPolicy.ITERM2_COMMAND &&
                                 state.clipboardDataStart >= 0
                             ) {
@@ -238,6 +240,9 @@ internal class ActionEngine(
             }
 
             FsmAction.STRING_END -> {
+                if (state.payloadCode == TerminalKittyClipboardPacket.COMMAND) {
+                    (sink as? TerminalKittyClipboardCommandSink)?.discardKittyClipboardUpload()
+                }
                 if (byteValue == 0x18 || byteValue == 0x1a) graphicsParser?.cancel()
                 state.clearPayloadState()
                 state.clearSequenceState()
@@ -381,8 +386,12 @@ internal class ActionEngine(
             state.oscBodyStart = state.payloadLength
             val builtInLimit = ControlStringPolicy.oscLimit(state.payloadCode)
             val custom = builtInLimit == 0 && state.payloadCode >= 0 && customOscHandler != null
-            selectPayloadLimit(state, if (custom) customOscPayloadLimitBytes else builtInLimit, allowGrowth = custom)
-            if (ControlStringPolicy.hasStrictOscWireLimit(state.payloadCode) && state.oscHeaderContainsIgnoredByte) {
+            selectPayloadLimit(
+                state,
+                if (custom) customOscPayloadLimitBytes else builtInLimit,
+                allowGrowth = custom || state.payloadCode == TerminalKittyClipboardPacket.COMMAND,
+            )
+            if (ControlStringPolicy.keepsOscControlBytes(state.payloadCode) && state.oscHeaderContainsIgnoredByte) {
                 state.discardOverflowedPayload()
             }
         } else if (state.clipboardDataStart < 0) {
@@ -411,7 +420,7 @@ internal class ActionEngine(
         byteValue: Int,
     ) {
         when {
-            ControlStringPolicy.hasStrictOscWireLimit(state.payloadCode) -> putPayloadByte(state, byteValue)
+            ControlStringPolicy.keepsOscControlBytes(state.payloadCode) -> putPayloadByte(state, byteValue)
             state.payloadCode == ControlStringPolicy.ITERM2_COMMAND && state.clipboardDataStart >= 0 -> state.discardOverflowedPayload()
             !state.payloadHeaderComplete || state.payloadCode == ControlStringPolicy.ITERM2_COMMAND && state.oscBodyStart >= 0 ->
                 state.oscHeaderContainsIgnoredByte = true

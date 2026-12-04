@@ -311,4 +311,11 @@ consent and native access; session owns permission checks, deadlines, and bounde
 reply commitment. A missing provider produces an empty reply when replies are
 permitted. See [clipboard lifetime](docs/session-concurrency-locks.md#clipboard-read-lifetime-and-output-commitment).
 
+OSC 5522 uses `HostEventSink.accessMimeClipboard` for MIME type listing, reading,
+and atomic writes. The provider handles consent and native access. Embedders
+can enable `TerminalHostModeCapability.KITTY_PASTE_EVENTS` when their provider
+supports `TerminalMimeClipboardRequest.PasteSnapshot` and their Paste actions
+call `session.requestClipboardPaste()` before attempting a normal text paste.
+See the [MIME clipboard lifetime](docs/session-concurrency-locks.md#mime-clipboard-lifetime).
+
 For maintainer ownership and validation entry points, see [Module.md](Module.md).

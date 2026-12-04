@@ -15,9 +15,7 @@
  */
 package io.github.ketraterm.pty
 
-import io.github.ketraterm.host.TerminalClipboardPromptEvent
-import io.github.ketraterm.host.TerminalClipboardReadRequest
-import io.github.ketraterm.host.TerminalClipboardWriteEvent
+import io.github.ketraterm.host.*
 import io.github.ketraterm.protocol.NotificationLevel
 import io.github.ketraterm.protocol.ShellIntegrationEvent
 import io.github.ketraterm.render.api.TerminalColorPalette
@@ -259,6 +257,12 @@ public interface PtyEventListener {
         session: TerminalSession,
         request: TerminalClipboardReadRequest,
     ): TerminalClipboardReadResult = TerminalClipboardReadResult.Unavailable
+
+    /** Performs a MIME clipboard operation for [session], including any required user consent. */
+    public suspend fun accessMimeClipboard(
+        session: TerminalSession,
+        request: TerminalMimeClipboardRequest,
+    ): TerminalMimeClipboardResult = TerminalMimeClipboardResult.Unavailable
 
     public companion object {
         /**

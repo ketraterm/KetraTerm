@@ -104,6 +104,8 @@ internal class BufferResponseChannel(
             DecPrivateMode.GRAPHEME_CLUSTER -> TerminalModeStatus.PERMANENTLY_SET
             DecPrivateMode.COLOR_SCHEME_REPORTING -> booleanStatus(state.modes.isColorSchemeReportingEnabled)
             DecPrivateMode.IN_BAND_RESIZE_REPORTING -> booleanStatus(state.modes.isInBandResizeReportingEnabled)
+            DecPrivateMode.KITTY_PASTE_EVENTS ->
+                hostFlagStatus(bits, TerminalModeBits.KITTY_PASTE_EVENTS, hostCapabilities, TerminalHostModeCapability.KITTY_PASTE_EVENTS)
             DecPrivateMode.DECCOLM -> flagStatus(bits, TerminalModeBits.COLUMN_MODE_132)
             DecPrivateMode.BELL_IS_URGENT ->
                 hostFlagStatus(

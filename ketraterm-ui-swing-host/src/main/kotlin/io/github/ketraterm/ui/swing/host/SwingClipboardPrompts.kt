@@ -15,10 +15,24 @@
  */
 package io.github.ketraterm.ui.swing.host
 
+import io.github.ketraterm.host.TerminalMimeClipboardRequest
+
 /** Shared clipboard consent wording; terminal names are treated as untrusted text. */
 public object SwingClipboardPrompts {
     /** English title retained for callers using the original constant; localized dialogs resolve `clipboard.title`. */
     public const val TITLE: String = "Clipboard Access"
+
+    /** Describes the requested operation and selection without displaying MIME names or clipboard contents. */
+    public fun mimeQuestion(
+        profileName: String,
+        request: TerminalMimeClipboardRequest,
+        messages: SwingHostMessages = SwingHostMessages.forLocale(),
+    ): String {
+        val clipboard = messages.message(if (request.primary) "clipboard.primarySelectionName" else "clipboard.clipboardName")
+        val name = profileName.trim().ifBlank { messages.message("clipboard.terminalFallback") }
+        val key = if (request is TerminalMimeClipboardRequest.Write) "clipboard.mimeWriteQuestion" else "clipboard.readQuestion"
+        return messages.message(key, name, clipboard)
+    }
 
     /** Read consent never contains clipboard contents or a claimed process origin. */
     public fun readQuestion(

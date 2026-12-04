@@ -38,6 +38,7 @@ public final class io/github/ketraterm/workspace/TerminalWorkspace : java/lang/A
 
 public abstract interface class io/github/ketraterm/workspace/TerminalWorkspaceListener {
 	public static final field Companion Lio/github/ketraterm/workspace/TerminalWorkspaceListener$Companion;
+	public fun accessMimeClipboard (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun bell (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public fun colorChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Ljava/lang/String;)V
 	public fun columnModeChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceTab;II)V
@@ -75,6 +76,7 @@ public final class io/github/ketraterm/workspace/TerminalWorkspaceListener$Compa
 }
 
 public final class io/github/ketraterm/workspace/TerminalWorkspaceListener$DefaultImpls {
+	public static fun accessMimeClipboard (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun bell (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;)V
 	public static fun colorChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;Ljava/lang/String;)V
 	public static fun columnModeChanged (Lio/github/ketraterm/workspace/TerminalWorkspaceListener;Lio/github/ketraterm/workspace/TerminalWorkspaceTab;II)V
