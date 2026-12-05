@@ -38,7 +38,7 @@
 <div class="ketraterm-api-navigation">
   <a class="ketraterm-api-brand" href="../../../../../index.html" aria-label="KetraTerm Library home"><img src="../../../../../assets/logo.svg" alt="" width="28" height="28">KetraTerm</a>
   <nav class="ketraterm-api-products" aria-label="KetraTerm products"><a href="https://ketraterm.github.io/KetraTerm/">App</a><a href="../../../../../index.html" aria-current="true">Library</a></nav>
-  <div class="ketraterm-api-reference"><span>API · v1.0.1</span><a href="../../../../../versions.html">All versions</a></div>
+  <div class="ketraterm-api-reference"><span>API · v1.0.2</span><a href="../../../../../versions.html">All versions</a></div>
 </div>
 <!-- ketraterm-api-navigation:end -->
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
@@ -303,7 +303,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-host/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="progress-policy.html">progressPolicy</a><span class="token operator">: </span><a href="../-host-control-policy/index.html">HostControlPolicy</a></div><div class="brief "><p class="paragraph">independent permission for OSC 9;4 reports. Denial suppresses accepted progress callbacks; session policy replacement also clears retained progress. Title, notification and window permissions do not govern progress.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-host/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="progress-policy.html">progressPolicy</a><span class="token operator">: </span><a href="../-host-control-policy/index.html">HostControlPolicy</a></div><div class="brief "><p class="paragraph">permission for OSC 9;4 progress and OSC 7501 program status. Denial suppresses reports and OSC 7501 discovery replies. Session policy replacement also clears both retained presentations. Title, notification and window permissions do not govern progress.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -318,7 +318,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-host/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="terminal-response-policy.html">terminalResponsePolicy</a><span class="token operator">: </span><a href="../-host-control-policy/index.html">HostControlPolicy</a></div><div class="brief "><p class="paragraph">whether DA, DSR/CPR (including light/dark scheme queries), DECRQM mode reports, window reports, DECRQCRA, DECRQSS, XTGETTCAP, OSC 21 colors, Kitty graphics, and OSC 52 reads may enqueue terminal-to-host response bytes. DENY also suppresses unsupported-mode, DECRQSS, and graphics failure replies. OSC 52 reads also require clipboard read permission; denying responses suppresses their empty failure replies too. Clipboard writes are unaffected. OSC 21 also requires palette permission; response denial suppresses unknown-key replies while permitted color mutations still apply.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-host/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="terminal-response-policy.html">terminalResponsePolicy</a><span class="token operator">: </span><a href="../-host-control-policy/index.html">HostControlPolicy</a></div><div class="brief "><p class="paragraph">whether DA, DSR/CPR (including light/dark scheme queries), DECRQM mode reports, window reports, DECRQCRA, DECRQSS, XTGETTCAP, OSC 21 colors, Kitty graphics, OSC 52 reads, and OSC 7501 feature detection may enqueue terminal-to-host response bytes. DENY also suppresses unsupported-mode, DECRQSS, and graphics failure replies. OSC 52 reads also require clipboard read permission; denying responses suppresses their empty failure replies too. Clipboard writes are unaffected. OSC 21 also requires palette permission; response denial suppresses unknown-key replies while permitted color mutations still apply.</p></div></div></div>
                 </div>
               </div>
             </div>

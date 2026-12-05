@@ -12,7 +12,7 @@
   <script type="importmap">{"imports":{"mermaid":"assets/mermaid/mermaid.esm.min.mjs"}}</script>
   <script type="module" src="assets/site.js"></script>
 </head>
-<body data-product="app" data-version="v1.0.1 · Stable release">
+<body data-product="app" data-version="v1.0.2 · Stable release">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="site-identity">
@@ -22,9 +22,10 @@
     <details class="site-navigation" open><summary>Menu</summary><nav aria-label="App navigation"><a   href="gallery.html">Screenshots</a><a aria-current="page"  href="guide.html">Guide</a><a   href="settings.html">Settings</a><a   href="changelog.html">Changelog</a><a  class="nav-primary" href="download.html">Download</a></nav></details>
     <button class="theme-toggle" type="button" aria-label="Switch to light theme">Light</button>
   </header>
-  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse app guides</summary><div><label class="search-label">Find app help<input type="search" data-doc-search placeholder="Search app guides" autocomplete="off" data-index="search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Using KetraTerm</summary><a aria-current="page" href="guide.html">App guide</a><a  href="settings.html">Settings reference</a><a  href="changelog.html">App changelog</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="index.html">KetraTerm</a></li><li><span aria-current="page">App guide</span></li></ol></nav><div class="doc-version"><span>v1.0.1 · Stable release</span></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#shells-and-sessions">Shells and sessions</a><a class="depth-2" href="#commands-and-output">Commands and output</a><a class="depth-2" href="#appearance-and-settings">Appearance and settings</a><a class="depth-2" href="#keyboard-scrolling-and-selection">Keyboard, scrolling, and selection</a><a class="depth-2" href="#companion-commands">Companion commands</a><a class="depth-2" href="#completion">Completion</a><a class="depth-2" href="#terminal-permissions">Terminal permissions</a></nav></details><div class="article-content"><div class="prose"><h1 id="using-ketraterm">Using KetraTerm</h1>
+  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse app guides</summary><div><label class="search-label">Find app help<input type="search" data-doc-search placeholder="Search app guides" autocomplete="off" data-index="search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Using KetraTerm</summary><a aria-current="page" href="guide.html">App guide</a><a  href="settings.html">Settings reference</a><a  href="changelog.html">App changelog</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="index.html">KetraTerm</a></li><li><span aria-current="page">App guide</span></li></ol></nav><div class="doc-version"><span>v1.0.2 · Stable release</span></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#shells-and-sessions">Shells and sessions</a><a class="depth-2" href="#commands-and-output">Commands and output</a><a class="depth-3" href="#resume-saved-programs">Resume saved programs</a><a class="depth-2" href="#appearance-and-settings">Appearance and settings</a><a class="depth-2" href="#keyboard-scrolling-and-selection">Keyboard, scrolling, and selection</a><a class="depth-2" href="#companion-commands">Companion commands</a><a class="depth-2" href="#completion">Completion</a><a class="depth-2" href="#terminal-permissions">Terminal permissions</a></nav></details><div class="article-content"><div class="prose"><h1 id="using-ketraterm">Using KetraTerm</h1>
 <p>KetraTerm runs your local shells in tabs and split panes. Platform packages
-include a Java runtime; the Java-preinstalled archive requires Java 25.</p>
+include JetBrains Runtime 25. The Java-preinstalled archive requires Java 21
+or newer.</p>
 <h2 id="shells-and-sessions">Shells and sessions</h2>
 <p>Choose an installed shell from the profile menu when opening a terminal.
 Windows profiles include Windows PowerShell, PowerShell, Git Bash, WSL,
@@ -32,8 +33,8 @@ Ubuntu, and Command Prompt. On macOS and Linux, KetraTerm discovers zsh,
 Bash, fish, Nushell, and sh. Profiles depend on the executables available on
 your machine; WSL discovery uses the default distribution.</p>
 <p>Use tabs for separate sessions and split panes to keep sessions side by side.
-Tabs can have custom names and accent colors. The app does not restore sessions
-after a restart.</p>
+Tabs can have custom names and accent colors. After a restart, the app opens
+a fresh workspace and can <a href="#resume-saved-programs">resume registered programs</a>.</p>
 <p>When a process exits unsuccessfully, the terminal retains its output and shows
 an exit-status banner with a Close button. Transport failures and exits without
 a reported status are retained too. You can still scroll, select, copy, and
@@ -48,6 +49,22 @@ these hooks. Prompt customizations can affect command tracking.</p>
 <p>Use terminal search to find text in the visible screen and retained history.
 Copying reconstructs soft-wrapped lines. Hold Shift to use local mouse selection
 when a terminal application has enabled mouse reporting.</p>
+<p>The tab indicator and window title show OSC 7501 status for the active pane.
+Hover over the tab for details. Split panes are numbered in left-to-right or
+top-to-bottom order. Completed and failed reports can remain visible after the
+program exits. When the active pane reports live OSC 9;4 progress, its progress
+takes the tab icon and window title while the retained result stays available
+in the tooltip.</p>
+<h3 id="resume-saved-programs">Resume saved programs</h3>
+<p>When a program sends an authenticated OSC 7577 report, KetraTerm saves its
+resume command and working directory. At startup, a recovery panel opens in
+the terminal window. Use <strong>Details</strong> to review each program&#39;s executable and
+arguments, then select the programs to <strong>Resume</strong> in new tabs. <strong>Later</strong> keeps
+the entries available from <strong>Resume saved programs</strong> in the new-tab menu.
+<strong>Discard all</strong> removes the saved entries after confirmation. On Windows,
+resume accepts native <code>.exe</code> targets.
+The <a href="https://github.com/ketraterm/KetraTerm/blob/3f3f36cd08138155f95e375284b70932582cbdf5/docs/reference/protocol.md#program-resume">protocol reference</a>
+describes authentication and record lifetime.</p>
 <p>Pasting text with line breaks or control characters opens a review dialog.
 Controls appear as escapes in a shortened preview. Choose Paste to submit the
 captured clipboard text, or Cancel to leave the running application untouched.</p>
@@ -56,6 +73,10 @@ captured clipboard text, or Cancel to leave the running application untouched.</
 cursor appearance, and configure shell and terminal permissions. Saved
 appearance settings update open panes. Process and buffer settings apply to
 new terminals.</p>
+<p>Choose <strong>Appearance → Color theme</strong> for Midnight Ink&#39;s cool navy and
+periwinkle, Ember&#39;s warm espresso and amber, Graphite&#39;s near-black surface and
+bright text, or Parchment&#39;s warm ivory and deep accents. Parchment also switches
+the window and settings controls to a light appearance.</p>
 <p>The <a href="settings.html">settings reference</a> lists configuration keys,
 defaults, and file locations. Restart the app after editing <code>config.toml</code>
 directly. Built-in keyboard shortcuts follow the platform.</p>
@@ -185,7 +206,7 @@ Right Arrow accepts a visible suffix while the popup is passive; Tab invokes she
 popup items and hide inline text; Tab or Enter then inserts that choice without
 execution. Fresh child suggestions remain passive for Tab and Enter: Tab invokes
 shell completion and Enter executes the directory already entered. Escape dismisses the popup first, then inline text. See the
-<a href="https://github.com/ketraterm/KetraTerm/blob/3cc3fd61d06ca9ed00ad1de07ee2d14a6401cce6/docs/features/completion.md#inline-suffix-presentation">inline contract</a>
+<a href="https://github.com/ketraterm/KetraTerm/blob/3f3f36cd08138155f95e375284b70932582cbdf5/docs/features/completion.md#inline-suffix-presentation">inline contract</a>
 for matching and shell-prediction limits.</p>
 <p>Choose popup mode <strong>Off</strong>, <strong>On request</strong>, or <strong>Automatic</strong>. Automatic popups
 include command names by default; clear <strong>Include command names</strong> to show them
@@ -202,13 +223,16 @@ secret. Treat the learning file as sensitive. See the persistence setting in the
 <h2 id="terminal-permissions">Terminal permissions</h2>
 <p>Clipboard permissions control requests from programs running in a terminal,
 including nested SSH sessions. They are separate from your explicit copy and
-paste actions. New configurations allow clipboard writes and ask before reads;
-you can change this in settings. Window manipulation is disabled by default.</p>
+paste actions. OSC 52, iTerm2 OSC 1337 Copy, and Kitty OSC 5522 use the same
+clipboard write permission and respect a pane&#39;s clipboard block. Kitty MIME
+writes have their own decoded byte limit in Settings.
+New configurations allow clipboard writes and ask before reads. You can change
+this in settings. Window manipulation is disabled by default.</p>
 <p>Invalid explicit clipboard or title permissions deny access and report the
 affected key and configuration file. If the whole file cannot be loaded, these
 permissions are denied in the recovery configuration as well.</p>
 <p>See the <a href="changelog.html">app changelog</a> for changes by release.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/3cc3fd61d06ca9ed00ad1de07ee2d14a6401cce6/ketraterm-app/docs/user-guide.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/3f3f36cd08138155f95e375284b70932582cbdf5/ketraterm-app/docs/user-guide.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="index.html"><img class="brand-mark" src="assets/logo.svg" alt="" width="34" height="34">KetraTerm</a>
     <p>Open source · Apache 2.0</p>
