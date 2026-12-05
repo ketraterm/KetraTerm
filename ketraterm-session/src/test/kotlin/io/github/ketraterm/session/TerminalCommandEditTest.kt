@@ -211,7 +211,7 @@ class TerminalCommandEditTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("synchronousInputCases")
-    fun `synchronous input invalidates a fresh edit only when sent to the shell`(
+    fun `ordinary synchronous input invalidates a fresh edit only when sent to the shell`(
         scenario: String,
         modes: String,
         event: TerminalInputEvent,
@@ -240,6 +240,59 @@ class TerminalCommandEditTest {
             )
         }
     }
+
+    @Test
+    fun `Kitty key release is sent before a guarded edit without invalidating it`() =
+        runTest {
+            val connector = MockConnector()
+            val model = TerminalShellCommandLineState(snapshot())
+            session(connector, model).use { session ->
+                session.start(10, 3)
+                connector.feedFromHost("\u001b[=11u".encodeToByteArray())
+                val expected = checkNotNull(session.captureCommandEdit())
+                val release = TerminalKeyEvent.key(TerminalKey.BACKSPACE, type = TerminalKeyEventType.RELEASE)
+
+                assertEquals(ACCEPTED, session.submitInput(release))
+                assertEquals(ACCEPTED, session.submitInput(expected, listOf(TerminalTextReplacementEvent(0, 0, "tatus"))))
+                runCurrent()
+                assertEquals("\u001b[127;1:3utatus", connector.writtenBytes.decodeToString())
+            }
+        }
+
+    @Test
+    fun `Win32 release records preserve the guarded edit across admission paths`() =
+        runTest {
+            val connector = MockConnector()
+            val model = TerminalShellCommandLineState(snapshot())
+            session(connector, model).use { session ->
+                session.start(10, 3)
+                connector.feedFromHost("\u001b[?9001h".encodeToByteArray())
+                val keyboard = Any()
+                val backspace = TerminalKeyEvent.key(TerminalKey.BACKSPACE)
+                val f5 = TerminalKeyEvent.key(TerminalKey.F5)
+                assertEquals(ACCEPTED, session.submitTrackedKey(keyboard, backspace))
+                assertEquals(ACCEPTED, session.submitTrackedKey(keyboard, f5))
+                runCurrent()
+
+                val expected = checkNotNull(session.captureCommandEdit())
+                val release = backspace.copy(type = TerminalKeyEventType.RELEASE)
+                assertEquals(ACCEPTED, session.submitInput(release))
+                assertTrue(session.isCommandEditCurrent(expected), "ordinary release")
+                assertEquals(ACCEPTED, session.submitTrackedKey(keyboard, release))
+                assertTrue(session.isCommandEditCurrent(expected), "tracked release")
+                assertEquals(ACCEPTED, session.releaseTrackedKeys(keyboard))
+                assertTrue(session.isCommandEditCurrent(expected), "canceled press")
+                assertEquals(ACCEPTED, session.submitInput(listOf(release)))
+                assertTrue(session.isCommandEditCurrent(expected), "compound release")
+                assertEquals(ACCEPTED, session.submitInput(expected, listOf(TerminalTextReplacementEvent(0, 0, "tatus"))))
+                runCurrent()
+                assertEquals(
+                    "\u001b[8;0;8;1;0;1_\u001b[116;0;0;1;0;1_" +
+                        "\u001b[8;0;8;0;0;1_\u001b[8;0;8;0;0;1_\u001b[116;0;0;0;0;1_\u001b[8;0;8;0;0;1_tatus",
+                    connector.writtenBytes.decodeToString(),
+                )
+            }
+        }
 
     @Test
     fun `fresh context admits one compound edit and cannot admit another edit`() =
@@ -554,7 +607,6 @@ class TerminalCommandEditTest {
             val drag = motion.copy(button = TerminalMouseButton.LEFT)
             return listOf(
                 Arguments.of("legacy key release", "", release, ""),
-                Arguments.of("reported key release", "\u001b[=11u", release, "\u001b[127;1:3u"),
                 Arguments.of("legacy shift press", "", shift, ""),
                 Arguments.of("reported shift press", "\u001b[=9u", shift, "\u001b[57441;2u"),
                 Arguments.of("legacy control press", "", control, ""),

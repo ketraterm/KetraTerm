@@ -157,12 +157,13 @@ not invalidate it. A changed observation cannot become current again merely
 because later output reconstructs equal text.
 
 Ordinary semantic input encoded synchronously advances the editing input revision
-only when encoding emits bytes. Suppressed modifier, key-release, focus, and mouse
-events preserve the editing context; encoded events still invalidate it. Bulk and
-compound operations conservatively advance the revision when reserving outbound
-work because their encoding happens later. Native completion chords and terminal
-protocol replies do not advance the editing input revision. Empty input has the
-event-specific rules described by the API.
+when encoding emits bytes, except for key releases. Win32 and Kitty key-up
+reports preserve the editing context while retaining their position in the
+outbound queue. Bulk and compound operations that contain other input
+conservatively advance the revision when reserving outbound work because their
+encoding happens later. Native completion chords and terminal protocol replies
+do not advance the editing input revision. Empty input has the event-specific
+rules described by the API.
 
 Interactive consumers use `requestShellCompletions(expected)` with the context
 captured before provider work. The native reply must confirm that context's exact

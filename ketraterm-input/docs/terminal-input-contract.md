@@ -95,9 +95,11 @@ characters for Ctrl+letters and keeps Ctrl+digits as virtual keys without VT ali
 
 Printable input with a known virtual key uses that key. Unpaired Swing typed
 characters carry their Unicode value and available modifiers in press records.
-Win32 uses one record per UTF-16 code unit as needed. Ctrl+punctuation uses a
-Unicode packet carrying the logical key and modifier flags when the Windows
-virtual key is unknown. IME and other text-only commits keep their text encoding.
+Win32 uses one record per UTF-16 code unit as needed. Ctrl+punctuation with
+unshifted key metadata uses a Unicode packet carrying the key and modifier
+flags when the Windows virtual key is unknown. Logical Ctrl+punctuation
+without key metadata can use its legacy control-byte mapping in that case.
+IME and other text-only commits keep their text encoding.
 Keys and modifier combinations that Win32 cannot represent fall back to regular
 keyboard encoding. The encoder uses zero for scan codes it cannot provide.
 

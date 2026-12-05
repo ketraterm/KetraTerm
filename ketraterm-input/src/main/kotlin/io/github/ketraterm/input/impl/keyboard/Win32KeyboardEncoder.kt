@@ -43,7 +43,17 @@ internal class Win32KeyboardEncoder(
             }
         if (modifiers and representable.inv() != 0) return NO_WIN32_VIRTUAL_KEY
 
-        return encodeRecord(event, printableIdentity(event))
+        val identity = printableIdentity(event)
+        if (key == null &&
+            event.unshiftedCodepoint == TerminalKeyEvent.NO_CODEPOINT &&
+            TerminalModifiers.hasCtrl(modifiers) &&
+            textVirtualKey(identity) == VK_PACKET &&
+            legacyControlCodeFor(identity) >= 0
+        ) {
+            // A logical control chord with no Windows virtual key can still use its C0/DEL encoding.
+            return NO_WIN32_VIRTUAL_KEY
+        }
+        return encodeRecord(event, identity)
     }
 
     fun encodePhase(

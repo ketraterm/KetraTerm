@@ -96,6 +96,25 @@ class DefaultTerminalInputEncoderCoreStateTest {
     }
 
     @Test
+    fun `logical Ctrl punctuation falls back to its control byte while physical keys keep their report`() {
+        val terminal = TerminalBuffers.create(4, 2)
+        terminal.setWin32InputEnabled(true)
+        val output = RecordingHostOutput()
+        val encoder = DefaultTerminalInputEncoder(terminal, output)
+
+        for (punctuation in charArrayOf('[', '_', '?')) {
+            val logical = TerminalKeyEvent.codepoint(punctuation.code, TerminalModifiers.CTRL)
+            encoder.encodeKey(logical)
+            encoder.encodeKey(logical.copy(unshiftedCodepoint = punctuation.code))
+        }
+
+        assertArrayEquals(
+            "\u001b\u001b[231;0;91;1;8;1_\u001f\u001b[231;0;95;1;8;1_\u007f\u001b[231;0;63;1;8;1_".encodeToByteArray(),
+            output.bytes,
+        )
+    }
+
+    @Test
     fun `Escape and Space retain legacy and Kitty encodings outside Win32 routing`() {
         val terminal = TerminalBuffers.create(4, 2)
         val output = RecordingHostOutput()

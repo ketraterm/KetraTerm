@@ -1766,7 +1766,7 @@ public class TerminalSession private constructor(
             else ->
                 admitInput {
                     val byteCount = outboundWriter.submit(signal = false) { inputEncoder.encodeEvent(event) }
-                    if (byteCount != 0) inputRevision++
+                    if (byteCount != 0 && event.affectsCommandEdit()) inputRevision++
                     if (event.cancelsStartup()) startupSubmission?.cancel(TerminalStartupCommandStatus.CANCELLED_BY_INPUT)
                 }
         }
@@ -1798,7 +1798,7 @@ public class TerminalSession private constructor(
                 outboundWriter.submit(signal = false) {
                     trackedKeyboardInput.submit(source, event, modes)
                 }
-            if (byteCount != 0) inputRevision++
+            if (byteCount != 0 && event.affectsCommandEdit()) inputRevision++
             if (event.cancelsStartup()) startupSubmission?.cancel(TerminalStartupCommandStatus.CANCELLED_BY_INPUT)
         }
     }
@@ -1814,11 +1814,9 @@ public class TerminalSession private constructor(
      */
     public fun releaseTrackedKeys(source: Any): TerminalInputAdmission =
         admitInput {
-            val byteCount =
-                outboundWriter.submit(signal = false) {
-                    trackedKeyboardInput.cancel(source)
-                }
-            if (byteCount != 0) inputRevision++
+            outboundWriter.submit(signal = false) {
+                trackedKeyboardInput.cancel(source)
+            }
         }
 
     /**
@@ -1845,16 +1843,20 @@ public class TerminalSession private constructor(
             val owned = events.toTypedArray()
             var workUnits = 0L
             var cancelStartup = false
+            var affectsCommandEdit = false
             for (event in owned) {
                 workUnits += maxOf(1L, event.workUnits())
                 cancelStartup = cancelStartup || event.cancelsStartup()
+                affectsCommandEdit = affectsCommandEdit || event.affectsCommandEdit()
             }
             enqueueTextInput(workUnits, cancelStartup) {
                 for (event in owned) encodeEvent(event)
             }
-            inputRevision++
+            if (affectsCommandEdit) inputRevision++
         }
     }
+
+    private fun TerminalInputEvent.affectsCommandEdit(): Boolean = this !is TerminalKeyEvent || type != TerminalKeyEventType.RELEASE
 
     private fun TerminalInputEvent.workUnits(): Long =
         when (this) {

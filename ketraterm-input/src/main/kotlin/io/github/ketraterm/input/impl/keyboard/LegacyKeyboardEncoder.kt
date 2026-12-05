@@ -485,7 +485,7 @@ internal class LegacyKeyboardEncoder(
     }
 }
 
-private fun legacyControlCodeFor(codepoint: Int): Int {
+internal fun legacyControlCodeFor(codepoint: Int): Int {
     val lower =
         when (codepoint) {
             in 'A'.code..'Z'.code -> codepoint + 32
