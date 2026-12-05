@@ -93,7 +93,7 @@ internal class NativeCompletionProtocol(
             canConfirmCommandLine = true
             commandLinePrefixResetKeys =
                 if (capabilities and 1 != 0) {
-                    listOf(TerminalKeyEvent(key = TerminalKey.F12), TerminalKeyEvent(codepoint = 'r'.code))
+                    listOf(TerminalKeyEvent.key(TerminalKey.F12), chordKey('r'))
                 } else {
                     emptyList()
                 }
@@ -150,16 +150,18 @@ internal class NativeCompletionProtocol(
         suffix: Char,
     ): List<TerminalInputEvent> =
         buildList(42) {
-            val prefix = TerminalKeyEvent(key = TerminalKey.F12)
+            val prefix = TerminalKeyEvent.key(TerminalKey.F12)
             add(prefix)
-            add(TerminalKeyEvent(codepoint = 'q'.code))
+            add(chordKey('q'))
             for (digit in requestId.toString().padStart(19, '0')) {
                 add(prefix)
-                add(TerminalKeyEvent(codepoint = digit.code))
+                add(chordKey(digit))
             }
             add(prefix)
-            add(TerminalKeyEvent(codepoint = suffix.code))
+            add(chordKey(suffix))
         }
+
+    private fun chordKey(char: Char): TerminalKeyEvent = TerminalKeyEvent.codepoint(char.code, unshiftedCodepoint = char.code)
 
     private fun text(
         encoded: String,

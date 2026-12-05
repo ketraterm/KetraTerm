@@ -160,6 +160,30 @@ class TerminalKeyEventTest {
     }
 
     @Test
+    fun `only decimal presses and repeats can associate one printable BMP character with a named key`() {
+        assertEquals(",", TerminalKeyEvent(key = TerminalKey.NUMPAD_DECIMAL, associatedText = ",").associatedText)
+        assertEquals(
+            "\u066b",
+            TerminalKeyEvent(
+                key = TerminalKey.NUMPAD_DECIMAL,
+                associatedText = "\u066b",
+                type = TerminalKeyEventType.REPEAT,
+            ).associatedText,
+        )
+        for (text in listOf("", ".,", "\u0001", "\u0085", "\ud83d\ude00")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                TerminalKeyEvent(key = TerminalKey.NUMPAD_DECIMAL, associatedText = text)
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalKeyEvent(key = TerminalKey.NUMPAD_DECIMAL, associatedText = ",", type = TerminalKeyEventType.RELEASE)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            TerminalKeyEvent(key = TerminalKey.F1, associatedText = ",")
+        }
+    }
+
+    @Test
     fun `rejects surrogate codepoint`() {
         assertThrows(IllegalArgumentException::class.java) {
             TerminalKeyEvent.codepoint(0xd800)

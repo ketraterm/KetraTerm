@@ -21,6 +21,8 @@ import io.github.ketraterm.input.api.TerminalInputEncoder
 import io.github.ketraterm.input.api.TerminalInputEncoderFactory
 import io.github.ketraterm.input.event.TerminalFocusEvent
 import io.github.ketraterm.input.event.TerminalKeyEvent
+import io.github.ketraterm.input.event.TerminalKeyEventType.PRESS
+import io.github.ketraterm.input.event.TerminalKeyEventType.RELEASE
 import io.github.ketraterm.input.event.TerminalMouseEvent
 import io.github.ketraterm.input.event.TerminalPasteEvent
 import io.github.ketraterm.input.policy.PasteControlPolicy
@@ -148,7 +150,7 @@ class SwingTerminalThreadingTest {
     }
 
     @Test
-    fun `focus loss unbind and rebind discard incomplete keyboard input`() {
+    fun `focus loss unbind and rebind release reported keys`() {
         val events = ArrayList<TerminalKeyEvent>()
         val session =
             TerminalSession.create(
@@ -193,7 +195,7 @@ class SwingTerminalThreadingTest {
                     press()
                     component.bind(session)
                     press()
-                    assertEquals(List(4) { io.github.ketraterm.input.event.TerminalKeyEventType.PRESS }, events.map { it.type })
+                    assertEquals(listOf(PRESS, RELEASE, PRESS, RELEASE, PRESS, RELEASE, PRESS), events.map { it.type })
                 } finally {
                     component.dispose()
                 }

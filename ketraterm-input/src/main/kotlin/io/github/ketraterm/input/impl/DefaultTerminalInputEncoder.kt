@@ -16,7 +16,7 @@
 package io.github.ketraterm.input.impl
 
 import io.github.ketraterm.core.api.TerminalInputState
-import io.github.ketraterm.input.api.TerminalInputEncoder
+import io.github.ketraterm.input.api.TerminalKeyReportEncoder
 import io.github.ketraterm.input.event.*
 import io.github.ketraterm.input.impl.keyboard.KeyboardEncoder
 import io.github.ketraterm.input.policy.TerminalInputPolicy
@@ -44,7 +44,7 @@ internal class DefaultTerminalInputEncoder(
     private val inputState: TerminalInputState,
     output: TerminalHostOutput,
     policy: TerminalInputPolicy = TerminalInputPolicy(),
-) : TerminalInputEncoder {
+) : TerminalKeyReportEncoder {
     private val scratch = InputScratchBuffer()
     private val bufferedOutput = BufferedHostOutput(output)
     private val keyboard = KeyboardEncoder(output, scratch, policy)
@@ -61,6 +61,11 @@ internal class DefaultTerminalInputEncoder(
     override fun encodeKey(event: TerminalKeyEvent) {
         val modes = inputState.getKeyboardModeSnapshot()
         keyboard.encode(event, modes.bits, modes.win32Input)
+    }
+
+    override fun encodeKeyPress(event: TerminalKeyEvent): TerminalKeyReportEncoder.KeyReport? {
+        val modes = inputState.getKeyboardModeSnapshot()
+        return keyboard.encodePress(event, modes.bits, modes.win32Input)
     }
 
     /**

@@ -61,12 +61,15 @@ internal class KittyKeyboardEncoder(
      * @param event the keyboard event containing key definitions or Unicode codepoints.
      * @param kittyFlags active progressive flags representing which aspects of the Kitty protocol are enabled.
      * @param modeBits the active terminal modes pack representing current DEC/ANSI and Kitty mode state.
+     * @param reportedPress whether the matching press already used a key report.
+     * @return whether later phases can use this key report.
      */
     fun encode(
         event: TerminalKeyEvent,
         kittyFlags: Int,
         modeBits: Long,
-    ) {
+        reportedPress: Boolean = false,
+    ): Boolean {
         val key = event.key
         val modifiers = event.modifiers
         val textModifiers = modifiers and (TerminalModifiers.CAPS_LOCK or TerminalModifiers.NUM_LOCK).inv()
@@ -77,12 +80,14 @@ internal class KittyKeyboardEncoder(
         val isReportAssociatedText = (kittyFlags and KittyKeyboardProgressiveFlag.REPORT_ASSOCIATED_TEXT) != 0
         val eventType = if (isReportEventTypes) event.type.ordinal + 1 else NO_EVENT_TYPE
         val hasPressEncodingSemantics = !isReportEventTypes || event.type == TerminalKeyEventType.PRESS
+        val associatedText =
+            if (isReportAssociatedText && isReportAll && event.type != TerminalKeyEventType.RELEASE) event.associatedText else null
 
         if (
             event.codepoint == TerminalKeyEvent.TEXT_ONLY_CODEPOINT &&
             (!isReportAll || !isReportAssociatedText)
         ) {
-            return
+            return false
         }
 
         if (
@@ -90,7 +95,7 @@ internal class KittyKeyboardEncoder(
             !isReportAll &&
             (event.key == TerminalKey.ENTER || event.key == TerminalKey.TAB || event.key == TerminalKey.BACKSPACE)
         ) {
-            return
+            return false
         }
 
         if (key != null) {
@@ -99,15 +104,23 @@ internal class KittyKeyboardEncoder(
             // 1. Keypad Keys (mapped to Kitty PUA)
             val puaCode = KeyMappingTable.KITTY_PUA_CODES[keyOrdinal]
             if (puaCode >= 0) {
-                if (isModifierKey(key) && !isReportAll) return
-                CsiWriter.writeCsiU(scratch, output, puaCode, modifiers, eventType = eventType, kittyModifiers = true)
-                return
+                if (isModifierKey(key) && !isReportAll) return false
+                CsiWriter.writeCsiU(
+                    scratch,
+                    output,
+                    puaCode,
+                    modifiers,
+                    eventType = eventType,
+                    kittyModifiers = true,
+                    associatedText = associatedText,
+                )
+                return isReportEventTypes
             }
 
             // 2. Core Functional Keys (Enter, Tab, Escape, Backspace)
             when (key) {
                 TerminalKey.ENTER -> {
-                    if (isReportAll || textModifiers != TerminalModifiers.NONE) {
+                    if (reportedPress || isReportAll || textModifiers != TerminalModifiers.NONE) {
                         CsiWriter.writeCsiU(
                             scratch,
                             output,
@@ -116,14 +129,16 @@ internal class KittyKeyboardEncoder(
                             eventType = eventType,
                             kittyModifiers = true,
                         )
+                        return isReportEventTypes
                     } else {
                         writeLegacyEnter(modeBits)
                     }
-                    return
+                    return false
                 }
 
                 TerminalKey.TAB -> {
-                    if (isReportAll ||
+                    if (reportedPress ||
+                        isReportAll ||
                         (textModifiers != TerminalModifiers.NONE && (isDisambiguate || textModifiers != TerminalModifiers.SHIFT))
                     ) {
                         CsiWriter.writeCsiU(
@@ -134,12 +149,13 @@ internal class KittyKeyboardEncoder(
                             eventType = eventType,
                             kittyModifiers = true,
                         )
+                        return isReportEventTypes
                     } else if (textModifiers == TerminalModifiers.SHIFT) {
                         output.writeBytes(TerminalSequences.BACK_TAB, 0, TerminalSequences.BACK_TAB.size)
                     } else {
                         output.writeByte(ControlCode.HT)
                     }
-                    return
+                    return false
                 }
 
                 TerminalKey.ESCAPE -> {
@@ -152,14 +168,15 @@ internal class KittyKeyboardEncoder(
                             eventType = eventType,
                             kittyModifiers = true,
                         )
+                        return isReportEventTypes
                     } else {
                         output.writeByte(ControlCode.ESC)
                     }
-                    return
+                    return false
                 }
 
                 TerminalKey.BACKSPACE -> {
-                    if (isReportAll || textModifiers != TerminalModifiers.NONE) {
+                    if (reportedPress || isReportAll || textModifiers != TerminalModifiers.NONE) {
                         CsiWriter.writeCsiU(
                             scratch,
                             output,
@@ -168,10 +185,11 @@ internal class KittyKeyboardEncoder(
                             eventType = eventType,
                             kittyModifiers = true,
                         )
+                        return isReportEventTypes
                     } else {
                         output.writeByte(policy.legacyBackspaceByte(modeBits))
                     }
-                    return
+                    return false
                 }
                 else -> {}
             }
@@ -184,14 +202,14 @@ internal class KittyKeyboardEncoder(
                 } else {
                     CsiWriter.writeCsiLetter(scratch, output, csiLetter)
                 }
-                return
+                return isReportEventTypes
             }
 
             // 4. Tilde Keys (Insert, Delete, PgUp, PgDn, F5-F12, F3)
             val tildeNumber = KeyMappingTable.TILDE_NUMBERS[keyOrdinal]
             if (tildeNumber >= 0) {
                 CsiWriter.writeCsiTilde(scratch, output, tildeNumber, modifiers, eventType, kittyModifiers = true)
-                return
+                return isReportEventTypes
             }
         } else {
             // Printable Codepoints
@@ -200,9 +218,7 @@ internal class KittyKeyboardEncoder(
                 if (event.unshiftedCodepoint != TerminalKeyEvent.NO_CODEPOINT) event.unshiftedCodepoint else codepoint
             val shiftedCodepoint = if (isReportAlternateKeys) event.shiftedCodepoint else TerminalKeyEvent.NO_CODEPOINT
             val baseLayoutCodepoint = if (isReportAlternateKeys) event.baseLayoutCodepoint else TerminalKeyEvent.NO_CODEPOINT
-            val associatedText =
-                if (isReportAssociatedText && isReportAll && event.type != TerminalKeyEventType.RELEASE) event.associatedText else null
-            if (isReportAll || (textModifiers != TerminalModifiers.NONE && textModifiers != TerminalModifiers.SHIFT)) {
+            if (reportedPress || isReportAll || (textModifiers != TerminalModifiers.NONE && textModifiers != TerminalModifiers.SHIFT)) {
                 CsiWriter.writeCsiU(
                     scratch,
                     output,
@@ -214,10 +230,11 @@ internal class KittyKeyboardEncoder(
                     baseLayoutCodepoint = baseLayoutCodepoint,
                     associatedText = associatedText,
                 )
+                return isReportEventTypes && codepoint != TerminalKeyEvent.TEXT_ONLY_CODEPOINT
             } else {
-                if (event.type == TerminalKeyEventType.RELEASE) return
+                if (event.type == TerminalKeyEventType.RELEASE) return false
                 if (shouldSuppressForMeta(modifiers)) {
-                    return
+                    return false
                 }
                 if (shouldPrefixEscape(modifiers)) {
                     output.writeByte(ControlCode.ESC)
@@ -225,6 +242,7 @@ internal class KittyKeyboardEncoder(
                 CsiWriter.writeUtf8Codepoint(scratch, output, codepoint)
             }
         }
+        return false
     }
 
     /**

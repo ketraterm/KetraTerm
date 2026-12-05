@@ -41,18 +41,26 @@ internal fun hyperlinkNavigationModifierDown(event: InputEvent): Boolean = event
  */
 internal class SwingTerminalInputController(
     private val host: SwingTerminalInputHost,
+    private val keyMapper: SwingKeyMapper = SwingKeyMapper(),
 ) {
-    private val keyMapper = SwingKeyMapper()
     private val claimedKeyLifecycle = ClaimedSwingKeyLifecycle()
+    private var inputGeneration = 0L
 
     fun resetInput() {
+        inputGeneration++
         keyMapper.resetInput()
         claimedKeyLifecycle.clear()
+        host.session?.releaseTrackedKeys(this)
     }
+
+    fun discardTypedKeyIdentity() = keyMapper.discardTypedKeyIdentity()
 
     val keyListener =
         object : KeyAdapter() {
             override fun keyPressed(event: KeyEvent) {
+                val heldByTerminal = keyMapper.isHeld(event)
+                discardTypedKeyIdentity()
+                keyMapper.takeDeferredPress()?.let(::submitKey)
                 host.updatePointerModifiers(event.modifiersEx)
                 when (claimedKeyLifecycle.repeatedPressOwner(event)) {
                     ClaimedSwingKeyOwner.SUGGESTION -> {
@@ -67,13 +75,13 @@ internal class SwingTerminalInputController(
                     null -> Unit
                 }
 
-                if (host.handleShellSuggestionKeyPressed(event)) {
+                if (!heldByTerminal && host.handleShellSuggestionKeyPressed(event)) {
                     claimedKeyLifecycle.claim(event, ClaimedSwingKeyOwner.SUGGESTION)
                     event.consume()
                     return
                 }
 
-                if (host.handleHostKeyPressed(event)) {
+                if (!heldByTerminal && host.handleHostKeyPressed(event)) {
                     claimedKeyLifecycle.claim(event, ClaimedSwingKeyOwner.HOST)
                     event.consume()
                     return
@@ -81,19 +89,21 @@ internal class SwingTerminalInputController(
 
                 host.resetCursorBlink()
 
-                val keyEvent = keyMapper.keyPressed(event) ?: return
-                submitKey(keyEvent)
-                event.consume()
+                val keyEvent = keyMapper.keyPressed(event)
+                if (keyEvent != null) submitKey(keyEvent)
+                if (keyEvent != null || keyMapper.hasDeferredPress) event.consume()
             }
 
             override fun keyReleased(event: KeyEvent) {
+                discardTypedKeyIdentity()
+                keyMapper.takeDeferredPress()?.let(::submitKey)
                 host.updatePointerModifiers(event.modifiersEx)
                 if (claimedKeyLifecycle.release(event)) {
                     event.consume()
                     return
                 }
                 val keyEvent = keyMapper.keyReleased(event) ?: return
-                host.session?.encodeKey(keyEvent)
+                host.session?.submitTrackedKey(this@SwingTerminalInputController, keyEvent)
                 event.consume()
             }
 
@@ -110,6 +120,7 @@ internal class SwingTerminalInputController(
         }
 
     private fun submitKey(event: TerminalKeyEvent) {
+        val generation = inputGeneration
         // Modifier and system keys can be reported to the shell without editing
         // the command line. Keep popup invalidation and viewport following aligned.
         val key = event.key
@@ -132,7 +143,15 @@ internal class SwingTerminalInputController(
                     !TerminalModifiers.hasMeta(event.modifiers)
             host.invalidateShellSuggestions(textEdit)
         }
-        val admitted = host.session?.submitInput(event) == TerminalInputAdmission.ACCEPTED
+        if (generation != inputGeneration) return
+        val session = host.session
+        val result =
+            if (event.key != null || event.unshiftedCodepoint != TerminalKeyEvent.NO_CODEPOINT) {
+                session?.submitTrackedKey(this, event)
+            } else {
+                session?.submitInput(event)
+            }
+        val admitted = result == TerminalInputAdmission.ACCEPTED
         if (admitted && !preservesCommandLine) {
             host.scrollToLiveViewport()
         } else if (!admitted && !preservesCommandLine) {
