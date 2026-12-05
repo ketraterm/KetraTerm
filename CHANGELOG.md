@@ -9,6 +9,14 @@ Released versions: [1.0.2](#102---2026-12-05) · [1.0.1](#101---2026-11-18) ·
 [0.2.0](#020---2026-07-13) · [0.1.3](#013---2026-07-08) · [0.1.2](#012---2026-07-03) ·
 [0.1.1](#011---2026-07-02) · [0.1.0](#010---2026-06-30)
 
+## [Unreleased]
+
+### Fixed
+
+- Report Escape as a separate keystroke and preserve modifiers on supported printable,
+  navigation, editing, function, and keypad keys in Win32 input mode.
+- Preserve the original punctuation key in modified shortcuts reported through Kitty and Win32.
+
 ## [1.0.2] - 2026-12-05
 
 ### Improvements

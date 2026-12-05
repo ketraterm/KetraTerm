@@ -332,6 +332,31 @@ class SwingKeyMapperTest {
     }
 
     @Test
+    fun `reports a shortcut release even when its modifier was released first`() {
+        val press = pressed(KeyEvent.VK_A, modifiers = KeyEvent.CTRL_DOWN_MASK)
+        assertEquals(TerminalKeyEventType.PRESS, mapper.keyPressed(press)?.type)
+        assertEquals(TerminalKeyEventType.REPEAT, mapper.keyPressed(press)?.type)
+
+        val release = mapper.keyReleased(released(KeyEvent.VK_A))
+        assertEquals(TerminalKeyEventType.RELEASE, release?.type)
+        assertEquals('a'.code, release?.unshiftedCodepoint)
+        assertEquals(TerminalModifiers.NONE, release?.modifiers)
+        assertNull(mapper.keyReleased(released(KeyEvent.VK_A)))
+    }
+
+    @Test
+    fun `a pending shortcut does not swallow AltGr text or a later ordinary keystroke`() {
+        val ctrl = KeyEvent.CTRL_DOWN_MASK
+        val altGr = ctrl or KeyEvent.ALT_DOWN_MASK or KeyEvent.ALT_GRAPH_DOWN_MASK
+        mapper.keyPressed(pressed(KeyEvent.VK_SLASH, modifiers = ctrl))
+        assertEquals('@'.code, mapper.keyTyped(typed('@', modifiers = altGr))?.codepoint)
+
+        mapper.keyPressed(pressed(KeyEvent.VK_PERIOD, modifiers = ctrl))
+        mapper.keyPressed(pressed(KeyEvent.VK_A))
+        assertEquals('a'.code, mapper.keyTyped(typed('a'))?.codepoint)
+    }
+
+    @Test
     fun mapsCtrlNumberShortcutsWithoutLosingTheirPhysicalDigitIdentity() {
         for (keyCode in KeyEvent.VK_0..KeyEvent.VK_9) {
             val mapped = mapper.keyPressed(pressed(keyCode, modifiers = KeyEvent.CTRL_DOWN_MASK))

@@ -32,7 +32,42 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class SwingKeypadEncodingTest {
+class SwingKeyboardEncodingTest {
+    @Test
+    fun `Ctrl punctuation keeps its identity until the negotiated encoder writes it`() =
+        onEdt {
+            val fixture = Fixture { false }
+
+            assertEquals("\u001b", fixture.ctrlStroke(KeyEvent.VK_OPEN_BRACKET, '\u001b'))
+            assertEquals("\u007f", fixture.ctrlStroke(KeyEvent.VK_SLASH, '/'))
+            assertEquals("\u001f", fixture.ctrlStroke(KeyEvent.VK_MINUS, '-'))
+            assertEquals("", fixture.ctrlStroke(KeyEvent.VK_PERIOD, '.'))
+
+            fixture.receive("\u001b[?9001h")
+            assertEquals("\u001b[231;0;91;1;8;1_\u001b[231;0;91;0;8;1_", fixture.ctrlStroke(KeyEvent.VK_OPEN_BRACKET, '\u001b'))
+            assertEquals("\u001b[231;0;47;1;8;1_\u001b[231;0;47;0;8;1_", fixture.ctrlStroke(KeyEvent.VK_SLASH, '/'))
+            assertEquals("\u001b[231;0;45;1;8;1_\u001b[231;0;45;0;8;1_", fixture.ctrlStroke(KeyEvent.VK_MINUS, '-'))
+            assertEquals("\u001b[231;0;46;1;8;1_\u001b[231;0;46;0;8;1_", fixture.ctrlStroke(KeyEvent.VK_PERIOD, '.'))
+            assertEquals("\u001b[231;0;44;1;8;1_\u001b[231;0;44;0;8;1_", fixture.ctrlStroke(KeyEvent.VK_COMMA, ','))
+            assertEquals("\u001b[231;0;59;1;8;1_\u001b[231;0;59;0;8;1_", fixture.ctrlStroke(KeyEvent.VK_SEMICOLON, ';'))
+
+            fixture.receive("\u001b[=1u")
+            assertEquals("\u001b[91;5u", fixture.ctrlStroke(KeyEvent.VK_OPEN_BRACKET, '\u001b'))
+            assertEquals("\u001b[47;5u", fixture.ctrlStroke(KeyEvent.VK_SLASH, '/'))
+            assertEquals("\u001b[45;5u", fixture.ctrlStroke(KeyEvent.VK_MINUS, '-'))
+            assertEquals("\u001b[46;5u", fixture.ctrlStroke(KeyEvent.VK_PERIOD, '.'))
+        }
+
+    @Test
+    fun `ConPTY negotiation preserves Swing keypad press and release records without duplicate text`() =
+        onEdt {
+            val fixture = Fixture { true }
+            fixture.receive("\u001b[?9001h")
+            assertEquals("\u001b[97;0;49;1;32;1_\u001b[97;0;49;0;32;1_", fixture.stroke(KeyEvent.VK_NUMPAD1, '1'))
+            fixture.receive("\u001b[?9001l")
+            assertEquals("1", fixture.stroke(KeyEvent.VK_NUMPAD1, '1'))
+        }
+
     @Test
     fun `AWT keypad strokes honor current Num Lock without changing application mode`() =
         onEdt {
@@ -127,11 +162,23 @@ class SwingKeypadEncodingTest {
         fun stroke(
             keyCode: Int,
             character: Char,
+        ): String = stroke(keyCode, character, keyLocation = KeyEvent.KEY_LOCATION_NUMPAD)
+
+        fun ctrlStroke(
+            keyCode: Int,
+            typedCharacter: Char,
+        ): String = stroke(keyCode, typedCharacter, modifiers = KeyEvent.CTRL_DOWN_MASK)
+
+        private fun stroke(
+            keyCode: Int,
+            character: Char,
+            keyLocation: Int = KeyEvent.KEY_LOCATION_STANDARD,
+            modifiers: Int = 0,
         ): String {
             output.reset()
-            val pressed = KeyEvent(source, KeyEvent.KEY_PRESSED, 0L, 0, keyCode, character, KeyEvent.KEY_LOCATION_NUMPAD)
-            val typed = KeyEvent(source, KeyEvent.KEY_TYPED, 0L, 0, KeyEvent.VK_UNDEFINED, character)
-            val released = KeyEvent(source, KeyEvent.KEY_RELEASED, 0L, 0, keyCode, character, KeyEvent.KEY_LOCATION_NUMPAD)
+            val pressed = KeyEvent(source, KeyEvent.KEY_PRESSED, 0L, modifiers, keyCode, character, keyLocation)
+            val typed = KeyEvent(source, KeyEvent.KEY_TYPED, 0L, modifiers, KeyEvent.VK_UNDEFINED, character)
+            val released = KeyEvent(source, KeyEvent.KEY_RELEASED, 0L, modifiers, keyCode, character, keyLocation)
             encoder.encodeKey(assertNotNull(mapper.keyPressed(pressed)))
             assertNull(mapper.keyTyped(typed))
             encoder.encodeKey(assertNotNull(mapper.keyReleased(released)))

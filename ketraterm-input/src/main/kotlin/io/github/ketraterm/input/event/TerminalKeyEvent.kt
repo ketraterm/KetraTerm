@@ -26,8 +26,8 @@ package io.github.ketraterm.input.event
  * @property codepoint Unicode scalar value for a printable key, [TEXT_ONLY_CODEPOINT]
  * for a text-only commit, or
  * [NO_CODEPOINT] when this is a non-printable key.
- * @property unshiftedCodepoint unshifted Unicode scalar identifying the physical
- * text-producing key for Kitty-compatible protocols, or [NO_CODEPOINT] when
+ * @property unshiftedCodepoint unshifted Unicode scalar identifying the
+ * text-producing key for protocols that distinguish keys from text, or [NO_CODEPOINT] when
  * the input source cannot provide that identity. This may differ from
  * [codepoint], such as `a` for a Shift+A event that produces `A`.
  * @property shiftedCodepoint shifted current-layout key scalar for Kitty
@@ -144,7 +144,7 @@ public data class TerminalKeyEvent(
          * @param codepoint Unicode scalar value to encode.
          * @param modifiers active keyboard modifiers.
          * @param unshiftedCodepoint unshifted Unicode scalar identifying the
-         * physical text-producing key for Kitty-compatible protocols. Defaults
+         * text-producing key for protocols that distinguish keys from text. Defaults
          * to [NO_CODEPOINT] when the input source cannot provide that identity.
          * @param shiftedCodepoint shifted current-layout key scalar for Kitty
          * alternate-key reporting.

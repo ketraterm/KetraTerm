@@ -30,6 +30,91 @@ import org.junit.jupiter.api.Test
 
 class DefaultTerminalInputEncoderCoreStateTest {
     @Test
+    fun `Win32 input preserves Escape and Space across modifiers and key phases`() {
+        val terminal = TerminalBuffers.create(4, 2)
+        val output = RecordingHostOutput()
+        val encoder = DefaultTerminalInputEncoder(terminal, output)
+        val escape = TerminalKeyEvent.key(TerminalKey.ESCAPE)
+        val space = TerminalKeyEvent.codepoint(' '.code)
+        val shiftSpace = TerminalKeyEvent.codepoint(' '.code, TerminalModifiers.SHIFT)
+
+        terminal.setWin32InputEnabled(true)
+        encoder.encodeKey(escape)
+        encoder.encodeKey(escape.copy(type = TerminalKeyEventType.RELEASE))
+        encoder.encodeKey(TerminalKeyEvent.codepoint('x'.code))
+        encoder.encodeKey(space)
+        encoder.encodeKey(shiftSpace)
+        encoder.encodeKey(shiftSpace.copy(type = TerminalKeyEventType.REPEAT))
+        encoder.encodeKey(space.copy(type = TerminalKeyEventType.RELEASE))
+
+        assertArrayEquals(
+            esc("[27;1;27;1;0;1_") + esc("[27;1;27;0;0;1_") + esc("[231;0;120;1;0;1_") +
+                esc("[32;57;32;1;0;1_") + esc("[32;57;32;1;16;1_") + esc("[32;57;32;1;16;1_") + esc("[32;57;32;0;0;1_"),
+            output.bytes,
+        )
+    }
+
+    @Test
+    fun `Win32 reports navigation function keys modifier keys and Unicode text`() {
+        val terminal = TerminalBuffers.create(4, 2)
+        val output = RecordingHostOutput()
+        val encoder = DefaultTerminalInputEncoder(terminal, output)
+
+        terminal.setWin32InputEnabled(true)
+        encoder.encodeKey(TerminalKeyEvent.key(TerminalKey.LEFT, TerminalModifiers.CTRL))
+        encoder.encodeKey(TerminalKeyEvent.key(TerminalKey.NUMPAD_LEFT, TerminalModifiers.SHIFT))
+        encoder.encodeKey(TerminalKeyEvent.key(TerminalKey.F24, TerminalModifiers.ALT))
+        encoder.encodeKey(TerminalKeyEvent.key(TerminalKey.RIGHT_CONTROL, TerminalModifiers.CTRL))
+        encoder.encodeKey(TerminalKeyEvent.key(TerminalKey.RIGHT_CONTROL, type = TerminalKeyEventType.RELEASE))
+        encoder.encodeKey(TerminalKeyEvent.key(TerminalKey.RIGHT_CONTROL, TerminalModifiers.CTRL, TerminalKeyEventType.RELEASE))
+        encoder.encodeKey(TerminalKeyEvent.codepoint('a'.code, TerminalModifiers.CTRL))
+        encoder.encodeKey(TerminalKeyEvent.codepoint(' '.code, TerminalModifiers.CTRL))
+        encoder.encodeKey(TerminalKeyEvent.codepoint('!'.code, TerminalModifiers.SHIFT))
+        encoder.encodeKey(TerminalKeyEvent.codepoint(0x1f600, TerminalModifiers.ALT))
+        encoder.encodeKey(TerminalKeyEvent.text("é"))
+
+        assertArrayEquals(
+            esc("[37;0;0;1;264;1_") + esc("[37;0;0;1;16;1_") + esc("[135;0;0;1;2;1_") +
+                esc("[17;0;0;1;260;1_") + esc("[17;0;0;0;256;1_") + esc("[17;0;0;0;264;1_") + esc("[65;0;1;1;8;1_") +
+                esc("[32;57;0;1;8;1_") + esc("[231;0;33;1;16;1_") +
+                esc("[231;0;55357;1;2;1_") + esc("[231;0;56832;1;2;1_") + "é".encodeToByteArray(),
+            output.bytes,
+        )
+    }
+
+    @Test
+    fun `Win32 Ctrl digits retain their key without emitting legacy control aliases`() {
+        val terminal = TerminalBuffers.create(4, 2)
+        terminal.setWin32InputEnabled(true)
+
+        for (digit in '0'..'9') {
+            val output = RecordingHostOutput()
+            val encoder = DefaultTerminalInputEncoder(terminal, output)
+            encoder.encodeKey(TerminalKeyEvent.codepoint(digit.code, TerminalModifiers.CTRL))
+            assertArrayEquals(esc("[${digit.code};0;0;1;8;1_"), output.bytes, "Ctrl+$digit")
+        }
+    }
+
+    @Test
+    fun `Escape and Space retain legacy and Kitty encodings outside Win32 routing`() {
+        val terminal = TerminalBuffers.create(4, 2)
+        val output = RecordingHostOutput()
+        val encoder = DefaultTerminalInputEncoder(terminal, output)
+        val escape = TerminalKeyEvent.key(TerminalKey.ESCAPE)
+        val shiftSpace = TerminalKeyEvent.codepoint(' '.code, TerminalModifiers.SHIFT)
+
+        encoder.encodeKey(escape)
+        encoder.encodeKey(shiftSpace)
+        terminal.setWin32InputEnabled(true)
+        encoder.encodeKey(TerminalKeyEvent.key(TerminalKey.F25))
+        terminal.setKittyKeyboardFlags(KittyKeyboardProgressiveFlag.REPORT_ALL_KEYS_AS_ESCAPE_CODES)
+        encoder.encodeKey(escape)
+        encoder.encodeKey(shiftSpace)
+
+        assertArrayEquals(esc(" ") + esc("[1;5P") + esc("[27u") + esc("[32;2u"), output.bytes)
+    }
+
+    @Test
     fun `alternate key metadata alone preserves the negotiated Enter encoding`() {
         val terminal = TerminalBuffers.create(4, 2)
         val output = RecordingHostOutput()

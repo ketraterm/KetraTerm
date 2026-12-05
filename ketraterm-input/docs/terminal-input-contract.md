@@ -68,8 +68,21 @@ SGR-family encoding suppresses a release without button identity.
 ## Mode-State Contract
 
 For keyboard events the encoder reads `getKeyboardModeSnapshot()`, which also captures
-Win32 input mode (9001). With that mode enabled and no Kitty encoding flag (1, 2, or 8) active, main-keyboard
-Enter and Shift+Enter produce Win32 press, repeat, and release records.
+Win32 input mode (9001). With that mode enabled and no Kitty encoding flag (1, 2, or 8) active,
+the encoder writes Win32 records for mapped function, navigation, editing, keypad, system,
+and modifier keys. It preserves Shift, Alt, Ctrl, Caps Lock, and Num Lock when supplied.
+Unsided Alt and Ctrl use the left-side flag except on right modifier keys themselves.
+The host supplies the press, repeat, or release phase. Win32 uses console control
+characters for Ctrl+letters and keeps Ctrl+digits as virtual keys without VT aliases.
+
+Printable input with a known virtual key uses that key. Text produced by Swing's
+`KEY_TYPED` can carry modifiers but usually has no physical key identity or matching
+release. Its record carries the Unicode text, using one record per UTF-16 code unit as
+needed. Ctrl+punctuation uses a Unicode packet carrying the logical key and modifier
+flags when the Windows virtual key is unknown. IME and other text-only commits keep
+their text encoding. Keys and modifier combinations that Win32 cannot represent fall
+back to regular keyboard encoding. The encoder uses zero for scan codes it cannot
+provide.
 
 For other events the factory implementation reads `TerminalInputState.getInputModeBits()` once
 per event. An entire text replacement uses that same snapshot for Delete,

@@ -26,7 +26,7 @@ import java.awt.event.KeyEvent
  * Maps AWT keyboard events to terminal input events.
  *
  * Printable text is emitted from `KEY_TYPED` events. Navigation, function, and
- * control/meta modified printable keys are emitted from `KEY_PRESSED` events.
+ * supported control/meta shortcuts are emitted from `KEY_PRESSED` events.
  * For the physical-key subset that AWT exposes, repeated `KEY_PRESSED` events
  * and matching `KEY_RELEASED` events preserve the host-observed lifecycle.
  * Numeric keypad keys are emitted from `KEY_PRESSED` so application-keypad mode
@@ -43,15 +43,19 @@ internal class SwingKeyMapper(
     private var pendingHighSurrogate: Char = NO_PENDING_SURROGATE
     private var pendingHighSurrogateModifiers: Int = TerminalModifiers.NONE
     private var suppressNextKeypadTyped: Boolean = false
+    private var pendingShortcutModifiers: Int = TerminalModifiers.NONE
     private var numLockQueryAvailable: Boolean = true
     private val pressedPhysicalKeys = BooleanArray(TerminalKey.entries.size * KEY_LOCATION_COUNT)
+    private val pressedShortcuts = mutableSetOf<Int>()
 
     /** Discards keyboard state when physical release events may have been lost. */
     fun resetInput() {
         pressedPhysicalKeys.fill(false)
+        pressedShortcuts.clear()
         pendingHighSurrogate = NO_PENDING_SURROGATE
         pendingHighSurrogateModifiers = TerminalModifiers.NONE
         suppressNextKeypadTyped = false
+        pendingShortcutModifiers = TerminalModifiers.NONE
     }
 
     /**
@@ -63,6 +67,7 @@ internal class SwingKeyMapper(
      * `KEY_TYPED`.
      */
     fun keyPressed(event: KeyEvent): TerminalKeyEvent? {
+        pendingShortcutModifiers = TerminalModifiers.NONE
         val modifiers = modifiers(event)
         val key = terminalKey(event)
         if (key != null) {
@@ -71,28 +76,49 @@ internal class SwingKeyMapper(
         }
 
         suppressNextKeypadTyped = false
-        if (!TerminalModifiers.hasCtrl(modifiers) && !TerminalModifiers.hasMeta(modifiers)) {
-            return null
-        }
+        val shortcutModifiers = modifiers and SHORTCUT_MODIFIERS
+        if (shortcutModifiers == TerminalModifiers.NONE) return null
 
-        val codepoint = controlShortcutCodepoint(event) ?: return null
-        return TerminalKeyEvent.codepoint(codepoint, modifiers)
+        val keyCode = shortcutKeyCode(event)
+        val codepoint = shortcutCodepoint(keyCode) ?: return null
+        pendingShortcutModifiers = shortcutModifiers
+        val type =
+            if (pressedShortcuts.add(
+                    shortcutIdentity(keyCode, event.keyLocation),
+                )
+            ) {
+                TerminalKeyEventType.PRESS
+            } else {
+                TerminalKeyEventType.REPEAT
+            }
+        return TerminalKeyEvent.codepoint(codepoint, modifiers, unshiftedCodepoint = codepoint, type = type)
     }
 
     /**
      * Converts a `KEY_RELEASED` event for a previously reported physical key.
      *
-     * Printable and IME-produced input remains `KEY_TYPED`-driven because AWT
-     * does not expose a trustworthy physical identity for every such event.
+     * Text produced through `KEY_TYPED` has no corresponding physical release.
      *
      * @param event Swing key event.
      * @return matching release event, or `null` when no physical press was
      * reported to the terminal.
      */
     fun keyReleased(event: KeyEvent): TerminalKeyEvent? {
-        val key = terminalKey(event) ?: return null
-        if (!releasePhysicalKey(event, key)) return null
-        return TerminalKeyEvent.key(key, keypadModifiers(key, modifiers(event)), TerminalKeyEventType.RELEASE)
+        val key = terminalKey(event)
+        if (key != null) {
+            if (!releasePhysicalKey(event, key)) return null
+            return TerminalKeyEvent.key(key, keypadModifiers(key, modifiers(event)), TerminalKeyEventType.RELEASE)
+        }
+
+        val keyCode = shortcutKeyCode(event)
+        val codepoint = shortcutCodepoint(keyCode) ?: return null
+        if (!pressedShortcuts.remove(shortcutIdentity(keyCode, event.keyLocation))) return null
+        return TerminalKeyEvent.codepoint(
+            codepoint,
+            modifiers(event),
+            unshiftedCodepoint = codepoint,
+            type = TerminalKeyEventType.RELEASE,
+        )
     }
 
     /**
@@ -103,10 +129,17 @@ internal class SwingKeyMapper(
      * characters.
      */
     fun keyTyped(event: KeyEvent): TerminalKeyEvent? {
+        val shortcutModifiers = pendingShortcutModifiers
+        pendingShortcutModifiers = TerminalModifiers.NONE
         val char = event.keyChar
         if (char == KeyEvent.CHAR_UNDEFINED) return null
 
         val eventModifiers = modifiers(event)
+        if (shortcutModifiers != TerminalModifiers.NONE && eventModifiers and SHORTCUT_MODIFIERS == shortcutModifiers) {
+            pendingHighSurrogate = NO_PENDING_SURROGATE
+            pendingHighSurrogateModifiers = TerminalModifiers.NONE
+            return null
+        }
         val codepoint = typedCodepoint(char, eventModifiers) ?: return null
         if (suppressNextKeypadTyped) {
             suppressNextKeypadTyped = false
@@ -245,6 +278,7 @@ internal class SwingKeyMapper(
             KeyEvent.VK_NUMPAD8 -> TerminalKey.NUMPAD_8
             KeyEvent.VK_NUMPAD9 -> TerminalKey.NUMPAD_9
             KeyEvent.VK_DECIMAL -> TerminalKey.NUMPAD_DECIMAL
+            KeyEvent.VK_SEPARATOR -> TerminalKey.NUMPAD_SEPARATOR
             KeyEvent.VK_DIVIDE -> TerminalKey.NUMPAD_DIVIDE
             KeyEvent.VK_MULTIPLY -> TerminalKey.NUMPAD_MULTIPLY
             KeyEvent.VK_SUBTRACT -> TerminalKey.NUMPAD_SUBTRACT
@@ -265,6 +299,8 @@ internal class SwingKeyMapper(
             KeyEvent.VK_END -> TerminalKey.NUMPAD_END
             KeyEvent.VK_INSERT -> TerminalKey.NUMPAD_INSERT
             KeyEvent.VK_DELETE -> TerminalKey.NUMPAD_DELETE
+            KeyEvent.VK_CLEAR -> TerminalKey.NUMPAD_BEGIN
+            KeyEvent.VK_COMMA -> TerminalKey.NUMPAD_COMMA
             else -> null
         }
 
@@ -309,8 +345,9 @@ internal class SwingKeyMapper(
             else -> false
         }
 
-    private fun controlShortcutCodepoint(event: KeyEvent): Int? {
-        val keyCode = event.keyCode
+    private fun shortcutKeyCode(event: KeyEvent): Int = if (event.keyCode == KeyEvent.VK_UNDEFINED) event.extendedKeyCode else event.keyCode
+
+    private fun shortcutCodepoint(keyCode: Int): Int? {
         if (keyCode in KeyEvent.VK_A..KeyEvent.VK_Z) {
             return 'a'.code + keyCode - KeyEvent.VK_A
         }
@@ -323,11 +360,41 @@ internal class SwingKeyMapper(
             KeyEvent.VK_OPEN_BRACKET -> '['.code
             KeyEvent.VK_BACK_SLASH -> '\\'.code
             KeyEvent.VK_CLOSE_BRACKET -> ']'.code
-            KeyEvent.VK_MINUS -> '_'.code
-            KeyEvent.VK_SLASH -> '?'.code
+            KeyEvent.VK_MINUS -> '-'.code
+            KeyEvent.VK_SLASH -> '/'.code
+            KeyEvent.VK_PERIOD -> '.'.code
+            KeyEvent.VK_COMMA -> ','.code
+            KeyEvent.VK_SEMICOLON -> ';'.code
+            KeyEvent.VK_QUOTE -> '\''.code
+            KeyEvent.VK_BACK_QUOTE -> '`'.code
+            KeyEvent.VK_EQUALS -> '='.code
+            KeyEvent.VK_AMPERSAND -> '&'.code
+            KeyEvent.VK_ASTERISK -> '*'.code
+            KeyEvent.VK_QUOTEDBL -> '"'.code
+            KeyEvent.VK_LESS -> '<'.code
+            KeyEvent.VK_GREATER -> '>'.code
+            KeyEvent.VK_BRACELEFT -> '{'.code
+            KeyEvent.VK_BRACERIGHT -> '}'.code
+            KeyEvent.VK_AT -> '@'.code
+            KeyEvent.VK_COLON -> ':'.code
+            KeyEvent.VK_CIRCUMFLEX -> '^'.code
+            KeyEvent.VK_DOLLAR -> '$'.code
+            KeyEvent.VK_EURO_SIGN -> '€'.code
+            KeyEvent.VK_EXCLAMATION_MARK -> '!'.code
+            KeyEvent.VK_INVERTED_EXCLAMATION_MARK -> '¡'.code
+            KeyEvent.VK_LEFT_PARENTHESIS -> '('.code
+            KeyEvent.VK_NUMBER_SIGN -> '#'.code
+            KeyEvent.VK_PLUS -> '+'.code
+            KeyEvent.VK_RIGHT_PARENTHESIS -> ')'.code
+            KeyEvent.VK_UNDERSCORE -> '_'.code
             else -> null
         }
     }
+
+    private fun shortcutIdentity(
+        keyCode: Int,
+        keyLocation: Int,
+    ): Int = keyCode * KEY_LOCATION_COUNT + keyLocation
 
     private fun pressedType(
         event: KeyEvent,
@@ -364,6 +431,7 @@ internal class SwingKeyMapper(
     }
 
     private companion object {
+        private const val SHORTCUT_MODIFIERS = TerminalModifiers.CTRL or TerminalModifiers.META
         private const val NO_PENDING_SURROGATE: Char = '\u0000'
         private const val KEY_LOCATION_COUNT: Int = KeyEvent.KEY_LOCATION_NUMPAD + 1
         private const val NO_PHYSICAL_KEY_INDEX: Int = -1
