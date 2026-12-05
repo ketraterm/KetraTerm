@@ -36,6 +36,7 @@ Product changes are recorded in the <a href="https://ketraterm.github.io/KetraTe
 <li>Accept iTerm2 OSC 1337 Copy text writes through the existing clipboard policy.</li>
 <li>Support Kitty OSC 5522 MIME clipboard reads, type listing, and multipart writes through an embeddable host provider. MIME writes default to a separate 64 MiB limit.</li>
 <li>Support Kitty paste events (mode 5522) with one-time reads of user-triggered MIME clipboard snapshots.</li>
+<li>Expose monochrome Glyph Protocol registrations to renderers through the session API and render them in Swing using the current text color.</li>
 <li>Support Java 21 and Kotlin 2.3.20 as the minimum versions for library consumers.</li>
 <li>Accept authenticated OSC 7577 program resume reports in opted-in local PTYs.</li>
 <li>Expose OSC 7501 program status through retained session records and workspace
@@ -1080,7 +1081,7 @@ cmd.exe.</p>
 <li><p>Configurable typography, default colors, palettes, and scrollback capacity.</p>
 </li>
 </ul>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/278c74fb26d16b92188060b66d70f8ffdc7aab12/CHANGELOG.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/d0f8ca01391f83f0ed4cbfef91881190556f8f52/CHANGELOG.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../index.html"><img class="brand-mark" src="../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>
