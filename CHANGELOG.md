@@ -14,8 +14,14 @@ Released versions: [1.0.2](#102---2026-12-05) · [1.0.1](#101---2026-11-18) ·
 ### Fixed
 
 - Report Escape as a separate keystroke and preserve modifiers on supported printable,
-  navigation, editing, function, and keypad keys in Win32 input mode.
-- Preserve the original punctuation key in modified shortcuts reported through Kitty and Win32.
+  navigation, editing, function, and keypad keys in Win32 input mode. Keep
+  press and release records paired across modifier and input-mode changes.
+- Preserve the unshifted key identity in Kitty and Win32 reports for supported
+  modified printable keys, including Shift+digit and Ctrl+punctuation, and
+  report Caps Lock when Swing can read it.
+- Release held Swing keys on focus loss or session detachment and keep shortcut
+  ownership stable through auto-repeat.
+- Preserve the typed decimal separator from Swing keypad input without changing the keypad key identity.
 
 ## [1.0.2] - 2026-12-05
 

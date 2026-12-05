@@ -22,7 +22,7 @@ package io.github.ketraterm.input.event
  * [key]; printable keys use a Unicode scalar [codepoint]. Text without key identity
  * uses [TEXT_ONLY_CODEPOINT] together with non-empty [associatedText].
  *
- * @property key non-printable key, or null when this is printable input.
+ * @property key named key, or null when the event supplies a Unicode codepoint instead.
  * @property codepoint Unicode scalar value for a printable key, [TEXT_ONLY_CODEPOINT]
  * for a text-only commit, or
  * [NO_CODEPOINT] when this is a non-printable key.
@@ -35,7 +35,8 @@ package io.github.ketraterm.input.event
  * @property baseLayoutCodepoint standard PC-101 base-layout key scalar for
  * Kitty alternate-key reporting, or [NO_CODEPOINT] when unknown.
  * @property associatedText host-owned committed text for a text-only event, or optional
- * text produced by a known key for Kitty associated-text reporting.
+ * text produced by a printable key. A keypad decimal press or repeat can supply one
+ * printable BMP character to preserve its layout-specific separator.
  * @property modifiers active keyboard modifiers using [TerminalModifiers] bits.
  * @property type physical lifecycle phase as reported by the host adapter.
  */
@@ -67,8 +68,7 @@ public data class TerminalKeyEvent(
                 (
                     unshiftedCodepoint == NO_CODEPOINT &&
                         shiftedCodepoint == NO_CODEPOINT &&
-                        baseLayoutCodepoint == NO_CODEPOINT &&
-                        associatedText == null
+                        baseLayoutCodepoint == NO_CODEPOINT
                 ),
         ) {
             "Kitty key scalar metadata is valid only for printable input"
@@ -103,7 +103,14 @@ public data class TerminalKeyEvent(
                     "invalid base-layout Unicode scalar: $baseLayoutCodepoint"
                 }
             }
-            if (associatedText != null) requireAssociatedText(associatedText)
+        }
+        if (associatedText != null) {
+            if (hasKey) {
+                require(key == TerminalKey.NUMPAD_DECIMAL && type != TerminalKeyEventType.RELEASE && associatedText.length == 1) {
+                    "named keys allow associated text only for a keypad decimal press or repeat with one BMP character"
+                }
+            }
+            requireAssociatedText(associatedText)
         }
     }
 

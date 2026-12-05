@@ -43,6 +43,7 @@ dependencies {
 
     testImplementation(kotlin("test"))
     testImplementation(project(":ketraterm-shell-integration"))
+    testImplementation(project(":ketraterm-testkit"))
     testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$kotlinxCoroutinesVersion")
 

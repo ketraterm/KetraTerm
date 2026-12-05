@@ -84,6 +84,27 @@ Writer signalling follows release of admission serialization, including with an
 eager I/O dispatcher. Committed ring-byte counters locate bulk operations without
 per-key markers; bulk bytes themselves do not enter those counters.
 
+### Tracked keyboard input
+
+Use `submitTrackedKey(source, event)` for a held key with a stable identity.
+The source object and key identify the press through repeats and release.
+Continue to use `submitInput` for one-shot keys and committed text.
+
+The default encoder returns a report for presses that have later wire phases.
+The session retains that report through repeats and release, so later phases
+use the original representation with current modifier metadata. A repeat
+after a keyboard reporting change closes the earlier report and begins a new
+press in the same outbound operation. When a press emitted text or a legacy
+sequence, later repeats can start a fresh report and release emits no bytes.
+Custom input encoders can implement `TerminalKeyReportEncoder` to supply the
+same behavior. Other custom encoders receive tracked phases through
+`encodeKey` with the corresponding mode snapshot.
+
+Swing keeps the initial press owner through repeat and release. On focus loss
+or detachment, it calls `releaseTrackedKeys(source)` before sending the focus
+report or detaching the session. This closes held keys in reverse press order
+in one outbound operation. Swing discards incomplete typed keystrokes.
+
 ## Conditional command edits
 
 Capture `captureCommandEdit()` before requesting or calculating asynchronous

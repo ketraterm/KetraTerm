@@ -66,7 +66,7 @@ internal class LegacyKeyboardEncoder(
         val key = event.key
         val modifiers = event.modifiers and (TerminalModifiers.CAPS_LOCK or TerminalModifiers.NUM_LOCK).inv()
         if (key != null) {
-            encodeSpecialKey(key, modifiers, modeBits, TerminalModifiers.hasNumLock(event.modifiers))
+            encodeSpecialKey(key, modifiers, modeBits, TerminalModifiers.hasNumLock(event.modifiers), event.associatedText)
         } else {
             encodeCodepoint(event.codepoint, modifiers, modeBits)
         }
@@ -119,6 +119,7 @@ internal class LegacyKeyboardEncoder(
         modifiers: Int,
         modeBits: Long,
         numLock: Boolean,
+        associatedText: String?,
     ) {
         val resource = XtermKeyMappingTable.RESOURCES[key.ordinal]
         val code = XtermKeyMappingTable.CODES[key.ordinal]
@@ -129,6 +130,7 @@ internal class LegacyKeyboardEncoder(
         when (key) {
             TerminalKey.ENTER -> encodeEnter(modifiers, modeBits)
             TerminalKey.NUMPAD_ENTER -> encodeKeypad(key, modifiers, modeBits, numLock)
+            TerminalKey.NUMPAD_DECIMAL -> encodeKeypad(key, modifiers, modeBits, numLock, associatedText)
             TerminalKey.TAB -> encodeTab(modifiers, modeBits)
             TerminalKey.BACKSPACE -> encodeBackspace(modifiers, modeBits)
             TerminalKey.ESCAPE -> encodeEscape(modifiers, modeBits)
@@ -325,6 +327,7 @@ internal class LegacyKeyboardEncoder(
         modifiers: Int,
         modeBits: Long,
         numLock: Boolean,
+        associatedText: String? = null,
     ) {
         val keyOrdinal = key.ordinal
 
@@ -353,7 +356,9 @@ internal class LegacyKeyboardEncoder(
         }
 
         val ascii = KeyMappingTable.NORMAL_KEYPAD_ASCII[keyOrdinal]
-        if (ascii >= 0) {
+        if (associatedText != null) {
+            output.writeUtf8(associatedText)
+        } else if (ascii >= 0) {
             output.writeByte(ascii)
         }
     }
