@@ -22,7 +22,7 @@
     <details class="site-navigation" open><summary>Menu</summary><nav aria-label="Library navigation"><a aria-current="true"  href="../README.html">Guides</a><a   href="../../modules.html">Modules</a><a   href="../../../../versions.html">API & versions</a><a   href="../../CHANGELOG.html">Changelog</a><a  class="nav-primary" href="../../README.html">Get started</a></nav></details>
     <button class="theme-toggle" type="button" aria-label="Switch to light theme">Light</button>
   </header>
-  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse library guides</summary><div><label class="search-label">Find a library guide<input type="search" data-doc-search placeholder="Search library docs" autocomplete="off" data-index="../../search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Start here</summary><a  href="../README.html">Documentation</a><a  href="../../README.html">Installation</a><a  href="../../modules.html">Module guides</a><a  href="../../CHANGELOG.html">Changelog</a></details><details open><summary>Capabilities</summary><a  href="../terminal-feature-map.html">Feature map</a><a  href="../features/terminal.html">Terminal</a><a  href="../features/shells.html">Shell integration</a><a  href="../features/desktop.html">Swing view & hosts</a><a  href="../features/completion.html">Completion</a><a  href="../features/embedding.html">Embedding</a><a  href="../terminal-feature-gap-map.html">Known limits</a></details><details open><summary>Embedding guides</summary><a  href="../library/configuration.html">Configuration</a><a  href="../library/compatibility.html">Compatibility</a><a  href="../library/render-ownership.html">Render ownership</a></details><details open><summary>Reference</summary><a aria-current="page" href="protocol.html">Protocols</a><a  href="notifications.html">Notifications</a><a  href="storage.html">Storage & privacy</a></details><details open><summary>Development</summary><a  href="../../ARCHITECTURE.html">Architecture</a><a  href="../../CONTRIBUTING.html">Contributing</a><a  href="../development/conformance-testing.html">Conformance testing</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../../../index.html">Library</a></li><li><span>Reference</span></li><li><span aria-current="page">Protocol limits and replies</span></li></ol></nav><div class="doc-version"><span>Development</span><a href="../../../../versions.html">All versions</a></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#csi-parameters">CSI parameters</a><a class="depth-2" href="#relative-cursor-aliases">Relative cursor aliases</a><a class="depth-2" href="#repeat-character">Repeat character</a><a class="depth-2" href="#osc-encoding">OSC encoding</a><a class="depth-2" href="#progress-reporting">Progress reporting</a><a class="depth-2" href="#pointer-shapes">Pointer shapes</a><a class="depth-2" href="#program-status">Program status</a><a class="depth-2" href="#program-resume">Program resume</a><a class="depth-2" href="#payload-limits">Payload limits</a><a class="depth-2" href="#query-allowlists">Query allowlists</a><a class="depth-2" href="#xtversion">XTVERSION</a><a class="depth-2" href="#xtgettcap">XTGETTCAP</a><a class="depth-2" href="#kitty-colors">Kitty colors</a><a class="depth-2" href="#color-stack">Color stack</a><a class="depth-2" href="#color-resets">Color resets</a><a class="depth-2" href="#change-reports">Change reports</a><a class="depth-2" href="#mode-status-reports">Mode status reports</a><a class="depth-2" href="#private-powershell-completion-metadata">Private PowerShell completion metadata</a><a class="depth-2" href="#private-fish-editor-buffer-confirmation">Private fish editor-buffer confirmation</a><a class="depth-2" href="#private-bash-command-inventory">Private Bash command inventory</a><a class="depth-2" href="#streaming-grapheme-placement">Streaming grapheme placement</a><a class="depth-2" href="#screen-to-history-clear">Screen-to-history clear</a></nav></details><div class="article-content"><div class="prose"><h1 id="protocol-limits-and-replies">Protocol limits and replies</h1>
+  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse library guides</summary><div><label class="search-label">Find a library guide<input type="search" data-doc-search placeholder="Search library docs" autocomplete="off" data-index="../../search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Start here</summary><a  href="../README.html">Documentation</a><a  href="../../README.html">Installation</a><a  href="../../modules.html">Module guides</a><a  href="../../CHANGELOG.html">Changelog</a></details><details open><summary>Capabilities</summary><a  href="../terminal-feature-map.html">Feature map</a><a  href="../features/terminal.html">Terminal</a><a  href="../features/shells.html">Shell integration</a><a  href="../features/desktop.html">Swing view & hosts</a><a  href="../features/completion.html">Completion</a><a  href="../features/embedding.html">Embedding</a><a  href="../terminal-feature-gap-map.html">Known limits</a></details><details open><summary>Embedding guides</summary><a  href="../library/configuration.html">Configuration</a><a  href="../library/compatibility.html">Compatibility</a><a  href="../library/render-ownership.html">Render ownership</a></details><details open><summary>Reference</summary><a aria-current="page" href="protocol.html">Protocols</a><a  href="notifications.html">Notifications</a><a  href="storage.html">Storage & privacy</a></details><details open><summary>Development</summary><a  href="../../ARCHITECTURE.html">Architecture</a><a  href="../../CONTRIBUTING.html">Contributing</a><a  href="../development/conformance-testing.html">Conformance testing</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="../../../../index.html">Library</a></li><li><span>Reference</span></li><li><span aria-current="page">Protocol limits and replies</span></li></ol></nav><div class="doc-version"><span>Development</span><a href="../../../../versions.html">All versions</a></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#csi-parameters">CSI parameters</a><a class="depth-2" href="#relative-cursor-aliases">Relative cursor aliases</a><a class="depth-2" href="#repeat-character">Repeat character</a><a class="depth-2" href="#osc-encoding">OSC encoding</a><a class="depth-2" href="#clipboard-writes">Clipboard writes</a><a class="depth-2" href="#kitty-mime-clipboard">Kitty MIME clipboard</a><a class="depth-3" href="#kitty-paste-events">Kitty paste events</a><a class="depth-2" href="#progress-reporting">Progress reporting</a><a class="depth-2" href="#pointer-shapes">Pointer shapes</a><a class="depth-2" href="#program-status">Program status</a><a class="depth-2" href="#program-resume">Program resume</a><a class="depth-2" href="#payload-limits">Payload limits</a><a class="depth-2" href="#query-allowlists">Query allowlists</a><a class="depth-2" href="#xtversion">XTVERSION</a><a class="depth-2" href="#xtgettcap">XTGETTCAP</a><a class="depth-2" href="#kitty-colors">Kitty colors</a><a class="depth-2" href="#color-stack">Color stack</a><a class="depth-2" href="#color-resets">Color resets</a><a class="depth-2" href="#change-reports">Change reports</a><a class="depth-2" href="#mode-status-reports">Mode status reports</a><a class="depth-2" href="#private-powershell-completion-metadata">Private PowerShell completion metadata</a><a class="depth-2" href="#private-fish-editor-buffer-confirmation">Private fish editor-buffer confirmation</a><a class="depth-2" href="#private-bash-command-inventory">Private Bash command inventory</a><a class="depth-2" href="#streaming-grapheme-placement">Streaming grapheme placement</a><a class="depth-2" href="#screen-to-history-clear">Screen-to-history clear</a></nav></details><div class="article-content"><div class="prose"><h1 id="protocol-limits-and-replies">Protocol limits and replies</h1>
 <p>This reference records boundary behavior for parser and host implementers.
 For a capability overview, see <a href="../features/terminal.html">terminal features</a>.</p>
 <h2 id="csi-parameters">CSI parameters</h2>
@@ -120,8 +120,12 @@ and cancellation rules apply.</p>
 <td>Strict UTF-8; malformed or completed oversized commands end active link context without changing retained links.</td>
 </tr>
 <tr>
-<td>Clipboard (52)</td>
-<td>ASCII envelope and strict Base64/UTF-8 text; invalid payloads are rejected before consent or access.</td>
+<td>Clipboard (52 and 1337 Copy)</td>
+<td>ASCII envelope and Base64-encoded UTF-8 text. Invalid payloads are rejected before consent or access.</td>
+</tr>
+<tr>
+<td>Kitty clipboard (5522)</td>
+<td>ASCII metadata and strictly padded Base64. Write chunks may split a Base64 quartet. Malformed write packets discard the transfer.</td>
 </tr>
 <tr>
 <td>Progress (9;4)</td>
@@ -133,10 +137,64 @@ and cancellation rules apply.</p>
 </tr>
 </tbody></table></div>
 <p>BEL or <code>ESC \</code> completes OSC. CAN/SUB, reset, and EOF discard unfinished commands.
-Other C0 controls and DEL are ignored inside OSC. Unknown numeric commands are
+Ordinary OSC commands ignore other C0 controls and DEL. OSC 1337 Copy rejects them. Unknown numeric commands are
 ignored unless a custom handler is installed. Recovery preserves later commands.
 Host title/notification limits count UTF-16 code units and avoid splitting a valid
 surrogate pair; they do not guarantee grapheme-boundary truncation.</p>
+<h2 id="clipboard-writes">Clipboard writes</h2>
+<p><a href="https://iterm2.com/documentation-escape-codes.html">iTerm2 OSC 1337 Copy</a>
+writes Base64-encoded UTF-8 text to the general clipboard using <code>OSC 1337 ; Copy=:data ST</code>.
+An empty payload requests an empty clipboard string. The existing OSC 52 write
+policy controls permission, decoded size, and auditing for both envelopes.
+OSC 52 handles clipboard queries. OSC 1337 Copy sends no terminal reply.
+The parser reserves the OSC 1337 <code>Copy</code> subcommand
+and leaves other OSC 1337 subcommands available to custom handlers.</p>
+<h2 id="kitty-mime-clipboard">Kitty MIME clipboard</h2>
+<p><a href="https://sw.kovidgoyal.net/kitty/clipboard/">Kitty OSC 5522</a> supports MIME type
+listing, reads, and multipart writes. A write accumulates representations and
+aliases in the requesting session. The host writes them in a single clipboard
+operation after the final packet. Unfinished writes expire after 60 seconds
+and are discarded on cancellation, hard terminal reset, or session close.
+The host clipboard provider reports the result before the session sends
+the terminal&#39;s write acknowledgement.</p>
+<p>The existing clipboard read and write settings govern access. Type listing
+uses the read setting and skips a consent dialog under Ask. Actual data reads
+and writes requiring consent prompt for each operation. The only password that
+grants access is a session-generated, single-use token from an explicit Paste
+action. Read and write completion replies require
+<code>HostPolicy.terminalResponsePolicy</code>. Denying replies suppresses reads while
+permitted writes can still finish. Session access has an eight-second deadline.
+A timeout returns EBUSY for a read or EIO for a write when replies are allowed.</p>
+<p>Kitty MIME writes default to a 64 MiB decoded limit across all representations.
+Hosts can lower this independently of the read and text write limit. MIME reads
+return available requested representations within their budget. OSC 5522 caps
+replies at 8 MiB of wire bytes and requests at 64 MIME types. The standalone host exposes the native clipboard
+formats it can represent, including UTF-8 text, PNG images, and compatible
+native byte-stream formats. Embedded hosts can implement
+<code>HostEventSink.accessMimeClipboard</code> or the corresponding PTY/workspace callback.</p>
+<h3 id="kitty-paste-events">Kitty paste events</h3>
+<p>Applications enable and disable MIME paste offers with <code>CSI ?5522h</code> and
+<code>CSI ?5522l</code>. <code>CSI ?5522$p</code> reports the mode state on opted-in hosts.
+Both terminal resets disable the mode. While enabled, a Paste shortcut, menu
+action, or local middle-click paste sends an unsolicited OSC 5522 MIME list
+for the selected clipboard. The offer takes precedence over bracketed text
+paste. Supplying text through an input API still uses ordinary text paste.</p>
+<p>The offer includes a one-time password. Return it with a nonempty <code>name</code>
+(typically <code>Paste event</code>) on an OSC 5522 read from the same clipboard to
+retrieve the advertised snapshot. The session keeps one snapshot up to the
+smaller of the configured clipboard limit and 5 MiB. Formats outside that
+budget are omitted. The password expires after eight seconds and is cleared by
+use, replacement, mode reset, binding disposal, policy revocation, or session
+close. Missing or expired passwords use the ordinary read policy. A read policy
+of Ask permits the gesture without a second prompt. An explicit read block also
+revokes pending and offered snapshots. Disabling terminal replies suppresses
+offers and data.</p>
+<p>Embedded hosts implement <code>TerminalMimeClipboardRequest.PasteSnapshot</code>, opt in
+with <code>TerminalHostModeCapability.KITTY_PASTE_EVENTS</code>, and route trusted Paste
+actions through <code>TerminalSession.createClipboardPasteScope()</code> for a replaceable
+view. <code>SwingTerminal</code> manages this scope for its built-in clipboard and local
+middle-click actions. Hosts with a separate clipboard consent control can call
+<code>TerminalSession.revokeClipboardPasteAuthorization()</code> when they block reads.</p>
 <h2 id="progress-reporting">Progress reporting</h2>
 <p><code>OSC 9 ; 4 ; state ; percentage ST</code> reports application-controlled progress;
 BEL also terminates the command. The <a href="https://learn.microsoft.com/en-us/windows/terminal/tutorials/progress-bar-sequences">Microsoft protocol documentation</a>
@@ -315,8 +373,12 @@ separate header and payload budgets.</p>
 <td>4,096 bytes by default; configurable full-envelope limit, with a separate 4,096-byte header limit.</td>
 </tr>
 <tr>
-<td>OSC 52</td>
-<td>Ordinary 4,096-byte limit; eligible writes use a budget derived from the active decoded-text limit.</td>
+<td>OSC 52 and OSC 1337 Copy</td>
+<td>Ordinary 4,096-byte limit. Eligible writes use a budget derived from the active decoded-text limit.</td>
+</tr>
+<tr>
+<td>Kitty OSC 5522</td>
+<td>8,192 bytes per packet, including the code and metadata.</td>
 </tr>
 <tr>
 <td>Graphics APC</td>
@@ -364,6 +426,10 @@ text, or requests completion by itself; it adds no terminal-response allowlist e
 <tr>
 <td>Program status (OSC 7501)</td>
 <td>A supporting host with progress and terminal-response permissions replies with <code>OSC 7501 ; ? ST</code> in sequence order.</td>
+</tr>
+<tr>
+<td>Kitty clipboard (OSC 5522 and mode 5522)</td>
+<td>Terminal-response permission governs type listings, user-triggered paste offers, data replies, and success or failure status frames. Clipboard permissions determine host access.</td>
 </tr>
 <tr>
 <td>Device identity</td>
@@ -597,9 +663,9 @@ Direct core callers enforce host permission themselves. Query handling neither
 executes advertised templates nor changes grid, cursor, modes, or attributes.</p>
 <p>Protocol references: <a href="https://invisible-island.net/xterm/ctlseqs/ctlseqs.html">xterm</a>,
 <a href="https://github.com/kovidgoyal/kitty/blob/master/kitty/terminfo.py">Kitty responder</a>.
-The <a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/ketraterm-host/src/test/resources/xtgettcap/README.md">ncurses fixtures</a>
+The <a href="https://github.com/ketraterm/KetraTerm/blob/278c74fb26d16b92188060b66d70f8ffdc7aab12/ketraterm-host/src/test/resources/xtgettcap/README.md">ncurses fixtures</a>
 verify template expansion and resulting terminal behavior without native test dependencies.
-The <a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/ketraterm-session/src/test/resources/xtgettcap/README.md">keyboard fixtures</a>
+The <a href="https://github.com/ketraterm/KetraTerm/blob/278c74fb26d16b92188060b66d70f8ffdc7aab12/ketraterm-session/src/test/resources/xtgettcap/README.md">keyboard fixtures</a>
 pin Vim&#39;s query list and verify advertised values against actual input encoder output.</p>
 <h2 id="kitty-colors">Kitty colors</h2>
 <p><code>OSC 21;key=value;… ST</code> processes fields in order and combines query results
@@ -704,7 +770,7 @@ ANSI and DEC namespaces are independent.</p>
 </tr>
 <tr>
 <td>DEC host actions</td>
-<td>1042/1043 require host capability declarations.</td>
+<td>1042, 1043, and 5522 require host capability declarations.</td>
 </tr>
 </tbody></table></div>
 <p>Mode 3 reports the last DECCOLM selection, not measured window width. Mode 1048
@@ -973,7 +1039,7 @@ Protection does not prevent this ordinary erase. The selective form <code>CSI ? 
 is unsupported and ignored. Colon subparameters and extra parameters on ED 22
 are rejected without erasing or admitting history.</p>
 <p>Reference: <a href="https://sw.kovidgoyal.net/kitty/misc-protocol/#an-escape-code-to-move-the-contents-of-the-screen-into-the-scrollback">Kitty&#39;s screen-to-scrollback extension</a>.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/docs/reference/protocol.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/278c74fb26d16b92188060b66d70f8ffdc7aab12/docs/reference/protocol.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../../../index.html"><img class="brand-mark" src="../../../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>

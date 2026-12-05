@@ -288,8 +288,15 @@ unless that wiring must be supplied independently.</p>
 consent and native access; session owns permission checks, deadlines, and bounded
 reply commitment. A missing provider produces an empty reply when replies are
 permitted. See <a href="docs/session-concurrency-locks.html#clipboard-read-lifetime-and-output-commitment">clipboard lifetime</a>.</p>
+<p>OSC 5522 uses <code>HostEventSink.accessMimeClipboard</code> for MIME type listing, reading,
+and atomic writes. The provider handles consent and native access. Embedders
+can enable <code>TerminalHostModeCapability.KITTY_PASTE_EVENTS</code> when their provider
+supports <code>TerminalMimeClipboardRequest.PasteSnapshot</code>. A replaceable view owns a
+<code>session.createClipboardPasteScope()</code> and closes it when unbinding. Call its
+<code>requestPaste()</code> from a trusted gesture and use the ordinary text paste path
+if it returns false. See the <a href="docs/session-concurrency-locks.html#mime-clipboard-lifetime">MIME clipboard lifetime</a>.</p>
 <p>For maintainer ownership and validation entry points, see <a href="Module.html">Module.md</a>.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/4cc42b6df1d6c3cb66155f9f865a65f944871ce2/ketraterm-session/README.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/278c74fb26d16b92188060b66d70f8ffdc7aab12/ketraterm-session/README.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../../index.html"><img class="brand-mark" src="../../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>
