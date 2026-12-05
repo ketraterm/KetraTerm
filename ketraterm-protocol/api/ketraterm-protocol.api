@@ -248,6 +248,131 @@ public final class io/github/ketraterm/protocol/TerminalColorRequest {
 public final class io/github/ketraterm/protocol/TerminalColorRequest$Companion {
 }
 
+public abstract interface class io/github/ketraterm/protocol/TerminalGlyphCommand {
+	public static final field Companion Lio/github/ketraterm/protocol/TerminalGlyphCommand$Companion;
+	public static final field FIRST_CODE_POINT I
+	public static final field MAX_PAYLOAD_BYTES I
+	public static final field PREFIX Ljava/lang/String;
+	public static final field SLOT_COUNT I
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Align : java/lang/Enum {
+	public static final field BASELINE Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public static final field CENTER Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public static final field END Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public static final field START Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public static fun values ()[Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Clear : io/github/ketraterm/protocol/TerminalGlyphCommand {
+	public fun <init> (Ljava/lang/Integer;I)V
+	public final fun component1 ()Ljava/lang/Integer;
+	public final fun component2 ()I
+	public final fun copy (Ljava/lang/Integer;I)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Clear;
+	public static synthetic fun copy$default (Lio/github/ketraterm/protocol/TerminalGlyphCommand$Clear;Ljava/lang/Integer;IILjava/lang/Object;)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Clear;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCodePoint ()Ljava/lang/Integer;
+	public final fun getReply ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Companion {
+	public static final field FIRST_CODE_POINT I
+	public static final field MAX_PAYLOAD_BYTES I
+	public static final field PREFIX Ljava/lang/String;
+	public static final field SLOT_COUNT I
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Placement {
+	public fun <init> (IIIIILio/github/ketraterm/protocol/TerminalGlyphCommand$Size;Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;FFFF)V
+	public final fun component1 ()I
+	public final fun component10 ()F
+	public final fun component11 ()F
+	public final fun component12 ()F
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public final fun component7 ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public final fun component8 ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public final fun component9 ()F
+	public final fun copy (IIIIILio/github/ketraterm/protocol/TerminalGlyphCommand$Size;Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;FFFF)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;
+	public static synthetic fun copy$default (Lio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;IIIIILio/github/ketraterm/protocol/TerminalGlyphCommand$Size;Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;FFFFILjava/lang/Object;)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdvance ()I
+	public final fun getHorizontal ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public final fun getLineHeight ()I
+	public final fun getPadBottom ()F
+	public final fun getPadLeft ()F
+	public final fun getPadRight ()F
+	public final fun getPadTop ()F
+	public final fun getSize ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public final fun getUnitsPerEm ()I
+	public final fun getVertical ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Align;
+	public final fun getWidth ()I
+	public final fun getYMin ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Query : io/github/ketraterm/protocol/TerminalGlyphCommand {
+	public fun <init> (Ljava/lang/Integer;Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/Integer;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/Integer;Ljava/lang/String;Z)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Query;
+	public static synthetic fun copy$default (Lio/github/ketraterm/protocol/TerminalGlyphCommand$Query;Ljava/lang/Integer;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Query;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCodePoint ()Ljava/lang/Integer;
+	public final fun getGrapheme ()Ljava/lang/String;
+	public final fun getMalformed ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Register : io/github/ketraterm/protocol/TerminalGlyphCommand {
+	public fun <init> (Ljava/lang/Integer;Ljava/lang/String;ILio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/Integer;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun copy (Ljava/lang/Integer;Ljava/lang/String;ILio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;Ljava/lang/String;Z)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Register;
+	public static synthetic fun copy$default (Lio/github/ketraterm/protocol/TerminalGlyphCommand$Register;Ljava/lang/Integer;Ljava/lang/String;ILio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;Ljava/lang/String;ZILjava/lang/Object;)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Register;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCodePoint ()Ljava/lang/Integer;
+	public final fun getFormat ()Ljava/lang/String;
+	public final fun getOverflowed ()Z
+	public final fun getPayload ()Ljava/lang/String;
+	public final fun getPlacement ()Lio/github/ketraterm/protocol/TerminalGlyphCommand$Placement;
+	public final fun getReply ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Size : java/lang/Enum {
+	public static final field ADVANCE Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public static final field CONTAIN Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public static final field COVER Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public static final field HEIGHT Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public static final field STRETCH Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+	public static fun values ()[Lio/github/ketraterm/protocol/TerminalGlyphCommand$Size;
+}
+
+public final class io/github/ketraterm/protocol/TerminalGlyphCommand$Support : io/github/ketraterm/protocol/TerminalGlyphCommand {
+	public static final field INSTANCE Lio/github/ketraterm/protocol/TerminalGlyphCommand$Support;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class io/github/ketraterm/protocol/TerminalGraphicsCommand {
 	public static final field Companion Lio/github/ketraterm/protocol/TerminalGraphicsCommand$Companion;
 	public static final field OMITTED J

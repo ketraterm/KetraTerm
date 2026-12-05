@@ -19,6 +19,7 @@ import java.awt.Graphics2D
 import java.awt.Shape
 import java.awt.geom.AffineTransform
 import java.awt.geom.Rectangle2D
+import java.awt.image.BufferedImage
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -214,6 +215,21 @@ internal class TerminalDeviceGeometry {
             fillDeviceRect(g, left, top, minOf(right, left + deviceWidth(thickness)), bottom)
         } else {
             fillDeviceRect(g, left, maxOf(top, bottom - deviceHeight(thickness)), right, bottom)
+        }
+    }
+
+    /** Draws a raster already sized to the rounded device-pixel span. */
+    fun drawDeviceImage(
+        g: Graphics2D,
+        image: BufferedImage,
+        left: Int,
+        top: Int,
+    ) {
+        g.transform = IDENTITY_TRANSFORM
+        try {
+            g.drawImage(image, left, top, null)
+        } finally {
+            g.transform = transform
         }
     }
 

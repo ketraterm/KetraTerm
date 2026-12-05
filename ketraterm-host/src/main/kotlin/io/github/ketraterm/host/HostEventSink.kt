@@ -238,6 +238,15 @@ public interface HostEventSink {
     /** Routes one OSC 5522 packet to the session. No platform access is performed in this callback. */
     public fun terminalKittyClipboardPacket(packet: TerminalKittyClipboardPacket): Unit = Unit
 
+    /** Applies a Glyph Protocol command using the current terminal-response permission. */
+    public fun glyphProtocol(
+        command: TerminalGlyphCommand,
+        repliesAllowed: Boolean,
+    ): Unit = Unit
+
+    /** Clears the session glossary on a full terminal reset. */
+    public fun clearGlyphGlossary(): Unit = Unit
+
     /** Revokes pending or offered Kitty paste authorization when its mode is reset. */
     public fun discardKittyPasteAuthorization(): Unit = Unit
 

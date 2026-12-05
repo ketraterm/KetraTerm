@@ -21,6 +21,7 @@ import io.github.ketraterm.parser.ansi.osc.OscDispatcher
 import io.github.ketraterm.parser.api.TerminalCustomOscHandler
 import io.github.ketraterm.parser.runtime.ParserState
 import io.github.ketraterm.parser.spi.TerminalCommandSink
+import io.github.ketraterm.parser.spi.TerminalGlyphCommandSink
 import io.github.ketraterm.parser.spi.TerminalKittyClipboardCommandSink
 import io.github.ketraterm.protocol.ControlCode
 import io.github.ketraterm.protocol.TerminalGraphicsCommand
@@ -44,6 +45,7 @@ internal class ActionEngine(
     private val customOscPayloadLimitBytes: Int = ControlStringPolicy.MAX_PAYLOAD_BYTES,
 ) {
     private val oscDispatcher = OscDispatcher()
+    private val glyphParser = (sink as? TerminalGlyphCommandSink)?.let(::GlyphApcParser)
     private var graphicsParser: GraphicsParser? = null
     var yieldGraphics: Boolean = false
     val hasPendingGraphics: Boolean get() = graphicsParser?.pending == true
@@ -74,21 +76,25 @@ internal class ActionEngine(
                 flushPrintable(state)
                 val graphics = graphicsParser ?: GraphicsParser(sink).also { graphicsParser = it }
                 graphics.start()
+                glyphParser?.start()
                 state.fsmState = nextState
             }
             FsmAction.APC_PUT -> {
-                checkNotNull(graphicsParser).put(byteValue)
+                if (glyphParser?.put(byteValue) != true) checkNotNull(graphicsParser).put(byteValue)
                 state.fsmState = nextState
             }
             FsmAction.APC_END -> {
+                glyphParser?.finish()
                 checkNotNull(graphicsParser).finish(yieldGraphics)
                 state.fsmState = nextState
             }
             FsmAction.APC_ABORT -> {
+                glyphParser?.discard()
                 graphicsParser?.cancel()
                 state.fsmState = nextState
             }
             FsmAction.APC_INVALID -> {
+                glyphParser?.discard()
                 graphicsParser?.discard()
                 state.fsmState = nextState
             }

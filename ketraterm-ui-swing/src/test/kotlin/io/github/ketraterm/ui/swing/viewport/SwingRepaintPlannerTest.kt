@@ -712,6 +712,28 @@ class SwingRepaintPlannerTest {
     }
 
     @Test
+    fun `glyph glossary changes repaint unchanged cell rows`() {
+        val frame = MutableFrame(columns = 4, rows = 4)
+        val cache = TerminalRenderCache(columns = 4, rows = 4)
+        val planner = SwingRepaintPlanner()
+        val sink = RecordingRepaintSink()
+        val glossary = TerminalRenderGlyphs { null }
+
+        cache.updateFrom(frame.reader)
+        planner.requestFrameRepaint(cache, METRICS, WIDTH, HEIGHT, PADDING, NoOpRepaintSink)
+
+        cache.updateFrom(frame.reader, scrollbackOffset = 0, viewportRows = 0, registeredGlyphs = glossary)
+        planner.requestFrameRepaint(cache, METRICS, WIDTH, HEIGHT, PADDING, sink)
+        assertEquals(1, sink.fullRepaints)
+        assertEquals(emptyList(), sink.regions)
+
+        cache.updateFrom(frame.reader, scrollbackOffset = 0, viewportRows = 0, registeredGlyphs = glossary)
+        planner.requestFrameRepaint(cache, METRICS, WIDTH, HEIGHT, PADDING, sink)
+        assertEquals(1, sink.fullRepaints)
+        assertEquals(emptyList(), sink.regions)
+    }
+
+    @Test
     fun `forced frame repaint snapshots unchanged cache for metadata only decorations`() {
         val frame = MutableFrame(columns = 4, rows = 4)
         val cache = TerminalRenderCache(columns = 4, rows = 4)

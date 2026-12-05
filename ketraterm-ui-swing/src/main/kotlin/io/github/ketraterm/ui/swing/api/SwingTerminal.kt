@@ -22,10 +22,7 @@ import io.github.ketraterm.input.event.TerminalModifiers
 import io.github.ketraterm.input.event.TerminalMouseEvent
 import io.github.ketraterm.input.event.TerminalPasteEvent
 import io.github.ketraterm.protocol.TerminalPointerShape
-import io.github.ketraterm.render.api.TerminalRenderAttrs
-import io.github.ketraterm.render.api.TerminalRenderBufferKind
-import io.github.ketraterm.render.api.TerminalRenderCellFlags
-import io.github.ketraterm.render.api.TerminalRenderFrameConsumer
+import io.github.ketraterm.render.api.*
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.session.*
 import io.github.ketraterm.ui.swing.SessionMutationQueue
@@ -427,6 +424,7 @@ public class SwingTerminal
         private var copyJob: Job? = null
         private var pasteJob: Job? = null
         private var clipboardPasteScope: TerminalSession.ClipboardPasteScope? = null
+        private var glyphRendererBinding: AutoCloseable? = null
         private var hyperlinkJob: Job? = null
         private var bindingJob: Job? = null
         private var suggestionScope: CoroutineScope? = null
@@ -2059,7 +2057,9 @@ public class SwingTerminal
                     bindingJob?.cancel(CancellationException("Terminal session binding replaced"))
                     mouseController.resetInput()
                     inputController.resetInput()
+                    glyphRendererBinding?.close()
                     this.session = session
+                    glyphRendererBinding = session.attachGlyphRenderer()
                     sessionSettings = SessionSettingsState()
                     chrome.promptDecorationsAvailable = session.promptMarkersExpected || session.shellIntegrationState.recordCount() > 0
                     // Binding can remove the initial shell gutter reservation. Keep packing
@@ -2182,6 +2182,8 @@ public class SwingTerminal
                     inputController::resetInput,
                     { cancelAndHideShellSuggestionsOnEdt("Terminal session unbound") },
                     {
+                        glyphRendererBinding?.close()
+                        glyphRendererBinding = null
                         session = null
                         resizePublicationSession = null
                         synchronized(resizePublicationLock) {
@@ -4636,6 +4638,7 @@ public class SwingTerminal
             stickyCommandHeader.reset()
             painter.clearImages()
             renderCache.reset()
+            updateRegisteredGlyphs(renderCache.registeredGlyphs)
             terminalAccessibility?.invalidate()
         }
 
@@ -4672,13 +4675,19 @@ public class SwingTerminal
                 ) {
                     retainedViewport = null
                     updatePromptDividers(session)
-                    renderCache.updateFrom(session, viewportController.requestedOffset, requestedRenderRows())
+                    renderCache.updateFrom(
+                        session,
+                        viewportController.requestedOffset,
+                        requestedRenderRows(),
+                        session.registeredGlyphs.value,
+                    )
                 } else if (closed) {
                     val hadRetainedViewport = retainedViewport != null
                     val viewport = retainedViewport ?: RetainedFrameViewport(session).also { retainedViewport = it }
                     viewport.visibleRows = visibleGridRows()
                     val previousHistory = renderCache.historySize
-                    renderCache.updateFrom(viewport, viewportController.requestedOffset, requestedRenderRows())
+                    val finalGlyphs = session.registeredGlyphs.value
+                    renderCache.updateFrom(viewport, viewportController.requestedOffset, requestedRenderRows(), finalGlyphs)
                     if (hadRetainedViewport && previousHistory != renderCache.historySize) {
                         val offset =
                             if (viewportController.requestedOffset == 0) {
@@ -4689,15 +4698,16 @@ public class SwingTerminal
                                     .toInt()
                             }
                         viewportController.anchorAfterResize(offset, renderCache.historySize, renderCache.discardedCount)
-                        renderCache.updateFrom(viewport, offset, requestedRenderRows())
+                        renderCache.updateFrom(viewport, offset, requestedRenderRows(), finalGlyphs)
                     }
                 } else if (live) {
-                    renderCache.updateFrom(session, viewportController.requestedOffset, requestedRenderRows())
+                    renderCache.updateFrom(session, viewportController.requestedOffset, requestedRenderRows(), renderCache.registeredGlyphs)
                 } else {
                     session.readPublishedFrame { published ->
                         renderCache.updateFrom(published)
                     } ?: return
                 }
+                updateRegisteredGlyphs(renderCache.registeredGlyphs)
                 painter.prepareFrame(renderCache)
                 terminalAccessibility?.frameChanged()
                 selectionController.updateFrame(renderCache)
@@ -4828,6 +4838,11 @@ public class SwingTerminal
             return previousRange != viewportController.promptDividers?.scrollRange ||
                 previousOrigin != viewportController.promptDividers?.liveOrigin ||
                 previousOffset != viewportController.preciseOffset
+        }
+
+        private fun updateRegisteredGlyphs(glyphs: TerminalRenderGlyphs) {
+            painter.updateRegisteredGlyphs(glyphs)
+            stickyCommandHeader.updateRegisteredGlyphs(glyphs)
         }
 
         private fun updateVisualViewportGeometry(): Boolean {

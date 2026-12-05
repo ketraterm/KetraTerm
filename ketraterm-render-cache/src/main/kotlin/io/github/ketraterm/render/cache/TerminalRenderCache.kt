@@ -297,6 +297,10 @@ public class TerminalRenderCache(
      */
     public val images: TerminalRenderImages = TerminalRenderImages()
 
+    /** Immutable glyph glossary associated with these copied cells. It may outlive the cache lease. */
+    public var registeredGlyphs: TerminalRenderGlyphs = TerminalRenderGlyphs.EMPTY
+        internal set
+
     /**
      * Last copied image/placement generation, meaningful only while [hasFrame] is true.
      * Compare for equality and qualify it by source identity and viewport mapping.
@@ -447,6 +451,16 @@ public class TerminalRenderCache(
         scrollbackOffset: Int,
         viewportRows: Int,
     ) {
+        updateFrom(reader, scrollbackOffset, viewportRows, TerminalRenderGlyphs.EMPTY)
+    }
+
+    /** Copies a viewport with the immutable glyph glossary supplied by its source. */
+    public fun updateFrom(
+        reader: TerminalRenderFrameReader,
+        scrollbackOffset: Int,
+        viewportRows: Int,
+        registeredGlyphs: TerminalRenderGlyphs,
+    ) {
         prepareForRead(reader)
         readFrame {
             if (viewportRows > 0) {
@@ -455,6 +469,7 @@ public class TerminalRenderCache(
                 reader.readRenderFrame(scrollbackOffset, this)
             }
         }
+        if (hasFrame) this.registeredGlyphs = registeredGlyphs
     }
 
     /**
@@ -482,6 +497,7 @@ public class TerminalRenderCache(
             if (!completed) {
                 hasFrame = false
                 images.clear()
+                registeredGlyphs = TerminalRenderGlyphs.EMPTY
             }
         }
     }
@@ -498,6 +514,7 @@ public class TerminalRenderCache(
     public fun updateFrom(source: TerminalRenderCache) {
         require(source !== this) { "source cache must differ from destination cache" }
         images.clear()
+        registeredGlyphs = TerminalRenderGlyphs.EMPTY
         hasFrame = false
 
         val previousColumns = columns
@@ -565,6 +582,7 @@ public class TerminalRenderCache(
         clusterCodepointCount = source.clusterCodepointCount
 
         images.copyFrom(source.images)
+        registeredGlyphs = source.registeredGlyphs
         graphicsGeneration = source.graphicsGeneration
         historySize = source.historySize
         scrollbackOffset = source.scrollbackOffset
@@ -612,6 +630,7 @@ public class TerminalRenderCache(
      */
     override fun accept(frame: TerminalRenderFrame) {
         images.clear()
+        registeredGlyphs = TerminalRenderGlyphs.EMPTY
         val previouslyHadFrame = hasFrame
         hasFrame = false
         shapeChangedOnLastUpdate = false
@@ -750,6 +769,7 @@ public class TerminalRenderCache(
 
     private fun resetMetadata() {
         images.clear()
+        registeredGlyphs = TerminalRenderGlyphs.EMPTY
         graphicsGeneration = UNINITIALIZED_GENERATION
         hasFrame = false
         hasBlinkingText = false

@@ -141,6 +141,38 @@ view. `SwingTerminal` manages this scope for its built-in clipboard and local
 middle-click actions. Hosts with a separate clipboard consent control can call
 `TerminalSession.revokeClipboardPasteAuthorization()` when they block reads.
 
+## Glyph Protocol
+
+KetraTerm implements the version 1 monochrome `glyf` format of the
+[Glyph Protocol](https://github.com/raphamorim/rio/blob/main/specs/glyph-protocol.md).
+Commands use `ESC _ 25a1;… ESC \`. The support probe (`s`) advertises `fmt=glyf`
+when a renderer is attached and terminal responses are permitted. A following
+primary Device Attributes request (DA1) observes the probe reply in wire order.
+
+An application can register (`r`) and clear (`c`) glyphs in `U+100000` through
+`U+1003FF`. Each session has a 1,024-slot glossary with an 8 MiB retained-outline
+budget. A registration accepts up to 32 KiB of decoded outline data and 5,461
+points. Composite and hinted outlines are rejected. Clearing applies to one
+slot or the entire glossary. A hard terminal reset clears the glossary.
+Registration, replacement, and clearing affect matching codepoints already
+present on screen or in scrollback at the next frame publication.
+Synchronized output holds these visual updates with the rest of the frame.
+Queries and mutation replies still use the current glossary in wire order.
+
+A scalar coverage query (`q`) reports a glossary match and any available font
+coverage. Swing does not scan installed fonts for these queries. It reports
+`unknown` outside the registered namespace and treats an unregistered slot
+inside the namespace as available. Grapheme coverage and optional vector or
+color formats are not advertised.
+
+Swing paints registered outlines in the cell foreground, with the supplied
+size, alignment, padding, and metrics. The two-column placement hint extends
+only into a blank adjacent cell within the row. The original codepoint and its
+normal cell width remain available to selection, copy, and search.
+
+Custom frontends assembled with `TerminalSession.create` can register renderer
+support and observe glyphs through the [session API](../../ketraterm-session/README.md#registered-glyphs).
+
 ## Progress reporting
 
 `OSC 9 ; 4 ; state ; percentage ST` reports application-controlled progress;
@@ -319,6 +351,7 @@ text, or requests completion by itself; it adds no terminal-response allowlist e
 | DECRQSS | SGR (`m`), vertical margins (`r`), horizontal margins (`s`), cursor style (`SP q`). Unsupported selectors receive empty failure replies. |
 | XTGETTCAP | Identity, colors, parameterized scrolling, paste delimiters, underline capabilities and legacy keyboard names from the [explicit allowlist](#xtgettcap). Each well-formed name receives its own success or failure frame. |
 | Kitty colors (OSC 21) | Indices 0–255, `foreground`, `background`, `cursor`, `cursor_text`, `selection_foreground`, `selection_background`. Unknown keys receive `unknown=` plus unpadded Base64 of the original key. Palette permission gates the command; terminal-response permission additionally gates every reply. |
+| Glyph Protocol (APC `25a1`) | Support, coverage, and requested success or error replies require an attached renderer and terminal-response permission. Registration and clearing still apply when responses are denied. |
 | Kitty graphics (APC G) | Identified inline RGB/RGBA and PNG requests, including zlib transfers, validate actual data before success; unsupported formats/media/actions return fixed `ENOTSUP` errors. Queries require nonzero `i`. Quiet flags and terminal-response permission govern every reply; no window-manipulation permission is required. |
 | Program status (OSC 7501) | A supporting host with progress and terminal-response permissions replies with `OSC 7501 ; ? ST` in sequence order. |
 | Kitty clipboard (OSC 5522 and mode 5522) | Terminal-response permission governs type listings, user-triggered paste offers, data replies, and success or failure status frames. Clipboard permissions determine host access. |

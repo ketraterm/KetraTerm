@@ -87,6 +87,7 @@ internal class TerminalShapedTextRunPainter(
             return false
         }
         val codePoint = cache.codeWords[index]
+        if (TerminalRegisteredGlyphPainter.inNamespace(codePoint)) return false
         return !(cellPrimitives.canPaint(codePoint) || TerminalEmojiPresentation.usesEmojiPresentation(codePoint)) &&
             (rtl || isComplexShapingCodePoint(codePoint))
     }

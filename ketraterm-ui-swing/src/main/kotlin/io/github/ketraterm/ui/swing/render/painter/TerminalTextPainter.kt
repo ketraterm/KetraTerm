@@ -17,6 +17,8 @@ package io.github.ketraterm.ui.swing.render.painter
 
 import io.github.ketraterm.render.api.TerminalColorPalette
 import io.github.ketraterm.render.api.TerminalRenderCellFlags
+import io.github.ketraterm.render.api.TerminalRenderGlyph
+import io.github.ketraterm.render.api.TerminalRenderGlyphs
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.ui.swing.api.CellSelection
 import io.github.ketraterm.ui.swing.api.SwingHyperlinkPresentation
@@ -51,6 +53,7 @@ internal class TerminalTextPainter(
     private val asciiGlyphVectors = TerminalAsciiGlyphVectorCache()
     private val asciiDrawChars = TerminalAsciiDrawCharsCache()
     private val cellPrimitives = TerminalCellPrimitivePainter()
+    private val registeredGlyphs = TerminalRegisteredGlyphPainter(colorCache)
     private val textRun = TerminalTextRunBuffer(INITIAL_TEXT_RUN_CAPACITY)
     private val asciiClipBounds = Rectangle()
     private val pixels = TerminalDeviceGeometry()
@@ -84,6 +87,8 @@ internal class TerminalTextPainter(
     fun font(style: Int): Font = fontCache.font(style)
 
     fun prepareColumns(columns: Int) = runStyle.prepareColumns(columns)
+
+    fun updateRegisteredGlyphs(glyphs: TerminalRenderGlyphs): Boolean = registeredGlyphs.update(glyphs)
 
     /**
      * Paints all drawable text runs in [row].
@@ -182,6 +187,7 @@ internal class TerminalTextPainter(
                             visualColumn = visualColumn,
                             baselineY = baselineY,
                             fontRenderContext = fontRenderContext,
+                            bidi = bidi,
                         )
                 }
         }
@@ -234,6 +240,8 @@ internal class TerminalTextPainter(
                         bidi = bidi,
                     )
             if (!paintedShapedRun) {
+                val glyph = registeredGlyph(cache, index)
+                val span = maxOf(1, columnSpan)
                 paintCellGlyph(
                     g = g,
                     cache = cache,
@@ -241,7 +249,8 @@ internal class TerminalTextPainter(
                     column = column,
                     visualColumn = visualColumn,
                     row = row,
-                    columnSpan = maxOf(1, columnSpan),
+                    columnSpan = if (glyph == null) span else glyphSpan(glyph, cache, index - column, column, visualColumn, span, bidi),
+                    glyph = glyph,
                     fontStyle = terminalFontStyle(cache.attrWords[index]),
                     foreground = foreground,
                     baselineY = row * metrics.cellHeight + metrics.baseline,
@@ -324,11 +333,15 @@ internal class TerminalTextPainter(
         visualColumn: Int,
         baselineY: Int,
         fontRenderContext: FontRenderContext,
+        bidi: TerminalBidiLayout.Row?,
     ): Int {
         val rowOffset = cache.rowOffset(row)
         val endColumn = minOf(cache.columns, column + cellSpan(cache.flags[rowOffset + column]))
         runStyle.begin(cache, palette, rowOffset, column)
         if (runStyle.textHidden) return endColumn
+        val glyph = registeredGlyph(cache, rowOffset + column)
+        val logicalSpan = endColumn - column
+        val paintSpan = if (glyph == null) logicalSpan else glyphSpan(glyph, cache, rowOffset, column, visualColumn, logicalSpan, bidi)
 
         val oldClip = pixels.saveClip(g)
         try {
@@ -336,7 +349,7 @@ internal class TerminalTextPainter(
                 g,
                 visualColumn * metrics.cellWidth,
                 row * metrics.cellHeight,
-                metrics.cellWidth * (endColumn - column),
+                metrics.cellWidth * paintSpan,
                 metrics.cellHeight,
             )
             paintCellGlyph(
@@ -346,7 +359,8 @@ internal class TerminalTextPainter(
                 column = column,
                 visualColumn = visualColumn,
                 row = row,
-                columnSpan = endColumn - column,
+                columnSpan = paintSpan,
+                glyph = glyph,
                 fontStyle = runStyle.fontStyle,
                 foreground = runStyle.foreground,
                 baselineY = baselineY,
@@ -376,6 +390,7 @@ internal class TerminalTextPainter(
         visualColumn: Int,
         row: Int,
         columnSpan: Int,
+        glyph: TerminalRenderGlyph?,
         fontStyle: Int,
         foreground: Int,
         baselineY: Int,
@@ -384,6 +399,21 @@ internal class TerminalTextPainter(
         val index = cache.rowOffset(row) + column
         val flags = cache.flags[index]
         val codePoint = cache.codeWords[index]
+        if (glyph != null) {
+            registeredGlyphs.paint(
+                g,
+                pixels,
+                glyph,
+                codePoint,
+                visualColumn * metrics.cellWidth,
+                row * metrics.cellHeight,
+                columnSpan * metrics.cellWidth,
+                metrics.cellHeight,
+                metrics.baseline,
+                foreground,
+            )
+            return
+        }
         g.font = fontCache.font(fontStyle)
         g.color = colorCache.color(foreground)
 
@@ -431,6 +461,36 @@ internal class TerminalTextPainter(
                 baselineY,
                 fontRenderContext,
             )
+        }
+    }
+
+    private fun registeredGlyph(
+        cache: TerminalRenderCache,
+        index: Int,
+    ): TerminalRenderGlyph? =
+        if (cache.flags[index] and TerminalRenderCellFlags.CODEPOINT != 0) registeredGlyphs[cache.codeWords[index]] else null
+
+    private fun glyphSpan(
+        glyph: TerminalRenderGlyph,
+        cache: TerminalRenderCache,
+        rowOffset: Int,
+        column: Int,
+        visualColumn: Int,
+        columnSpan: Int,
+        bidi: TerminalBidiLayout.Row?,
+    ): Int {
+        val next = column + 1
+        if (glyph.width != 2 || columnSpan != 1 || next >= cache.columns || visualColumn + 1 >= cache.columns) return columnSpan
+        if (bidi != null && bidi.visualColumn(next) != visualColumn + 1) return columnSpan
+        val index = rowOffset + next
+        val flags = cache.flags[index]
+        return if (flags == TerminalRenderCellFlags.EMPTY ||
+            flags == TerminalRenderCellFlags.CODEPOINT &&
+            cache.codeWords[index] == 0x20
+        ) {
+            2
+        } else {
+            1
         }
     }
 

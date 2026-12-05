@@ -16,6 +16,7 @@
 package io.github.ketraterm.ui.swing.viewport
 
 import io.github.ketraterm.render.api.TerminalRenderCursorShape
+import io.github.ketraterm.render.api.TerminalRenderGlyphs
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.ui.swing.render.TerminalVisualViewportGeometry
 import io.github.ketraterm.ui.swing.render.visualCellRangeSpan
@@ -42,6 +43,7 @@ internal class SwingRepaintPlanner {
     private var lastCursorShape: TerminalRenderCursorShape = TerminalRenderCursorShape.BLOCK
     private var lastCursorGeneration: Long = UNINITIALIZED_GENERATION
     private var lastGraphicsGeneration: Long = UNINITIALIZED_GENERATION
+    private var lastRegisteredGlyphs = TerminalRenderGlyphs.EMPTY
     private var lastColumns: Int = 0
     private var lastRows: Int = 0
     private var lastStructureGeneration: Long = UNINITIALIZED_GENERATION
@@ -63,6 +65,7 @@ internal class SwingRepaintPlanner {
         lastCursorShape = TerminalRenderCursorShape.BLOCK
         lastCursorGeneration = UNINITIALIZED_GENERATION
         lastGraphicsGeneration = UNINITIALIZED_GENERATION
+        lastRegisteredGlyphs = TerminalRenderGlyphs.EMPTY
         lastColumns = 0
         lastRows = 0
         lastStructureGeneration = UNINITIALIZED_GENERATION
@@ -406,6 +409,7 @@ internal class SwingRepaintPlanner {
 
     private fun requiresFullRepaint(cache: TerminalRenderCache): Boolean =
         lastGraphicsGeneration != cache.graphicsGeneration ||
+            lastRegisteredGlyphs !== cache.registeredGlyphs ||
             cache.shapeChangedOnLastUpdate ||
             lastColumns != cache.columns ||
             lastRows != cache.rows ||
@@ -450,6 +454,7 @@ internal class SwingRepaintPlanner {
         }
 
         lastGraphicsGeneration = cache.graphicsGeneration
+        lastRegisteredGlyphs = cache.registeredGlyphs
         lastColumns = cache.columns
         lastRows = cache.rows
         lastStructureGeneration = cache.structureGeneration

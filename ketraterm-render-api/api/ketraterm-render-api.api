@@ -207,6 +207,59 @@ public final class io/github/ketraterm/render/api/TerminalRenderFrameValidationK
 	public static final fun requireValidGeometry (Lio/github/ketraterm/render/api/TerminalRenderFrame;)V
 }
 
+public abstract interface class io/github/ketraterm/render/api/TerminalRenderGlyph {
+	public abstract fun contourEnd (I)I
+	public abstract fun getContourCount ()I
+	public abstract fun getDeclaredExtent ()Z
+	public abstract fun getExtentHeight ()I
+	public abstract fun getExtentWidth ()I
+	public abstract fun getExtentX ()I
+	public abstract fun getExtentY ()I
+	public abstract fun getHorizontal ()Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+	public abstract fun getPadBottom ()F
+	public abstract fun getPadLeft ()F
+	public abstract fun getPadRight ()F
+	public abstract fun getPadTop ()F
+	public abstract fun getPointCount ()I
+	public abstract fun getSize ()Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+	public abstract fun getUnitsPerEm ()I
+	public abstract fun getVertical ()Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+	public abstract fun getWidth ()I
+	public abstract fun onCurve (I)Z
+	public abstract fun x (I)I
+	public abstract fun y (I)I
+}
+
+public final class io/github/ketraterm/render/api/TerminalRenderGlyph$Align : java/lang/Enum {
+	public static final field BASELINE Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+	public static final field CENTER Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+	public static final field END Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+	public static final field START Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+	public static fun values ()[Lio/github/ketraterm/render/api/TerminalRenderGlyph$Align;
+}
+
+public final class io/github/ketraterm/render/api/TerminalRenderGlyph$Size : java/lang/Enum {
+	public static final field ADVANCE Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+	public static final field CONTAIN Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+	public static final field COVER Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+	public static final field HEIGHT Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+	public static final field STRETCH Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+	public static fun values ()[Lio/github/ketraterm/render/api/TerminalRenderGlyph$Size;
+}
+
+public abstract interface class io/github/ketraterm/render/api/TerminalRenderGlyphs {
+	public static final field Companion Lio/github/ketraterm/render/api/TerminalRenderGlyphs$Companion;
+	public abstract fun get (I)Lio/github/ketraterm/render/api/TerminalRenderGlyph;
+}
+
+public final class io/github/ketraterm/render/api/TerminalRenderGlyphs$Companion {
+	public final fun getEMPTY ()Lio/github/ketraterm/render/api/TerminalRenderGlyphs;
+}
+
 public abstract interface class io/github/ketraterm/render/api/TerminalRenderImage {
 	public abstract fun copyArgb ([II)V
 	public static synthetic fun copyArgb$default (Lio/github/ketraterm/render/api/TerminalRenderImage;[IIILjava/lang/Object;)V

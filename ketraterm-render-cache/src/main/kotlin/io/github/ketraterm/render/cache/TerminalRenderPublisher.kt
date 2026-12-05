@@ -16,6 +16,7 @@
 package io.github.ketraterm.render.cache
 
 import io.github.ketraterm.render.api.TerminalRenderFrameReader
+import io.github.ketraterm.render.api.TerminalRenderGlyphs
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -29,7 +30,7 @@ import kotlin.concurrent.withLock
  *
  * Writer and UI never touch the same buffer simultaneously when UI consumers
  * access the front buffer through [readCurrent].
- * Retired buffers release their image references after their last reader leaves;
+ * Retired buffers release their image and glyph references after their last reader leaves;
  * primitive row storage remains reusable for later publications.
  *
  * The public inline reader avoids a callback allocation; non-inline operations own
@@ -100,6 +101,16 @@ public class TerminalRenderPublisher(
         scrollbackOffset: Int,
         viewportRows: Int,
     ) {
+        updateAndPublish(reader, scrollbackOffset, viewportRows, TerminalRenderGlyphs.EMPTY)
+    }
+
+    /** Promotes the copied viewport and its immutable glyph glossary as a single publication. */
+    public fun updateAndPublish(
+        reader: TerminalRenderFrameReader,
+        scrollbackOffset: Int,
+        viewportRows: Int,
+        registeredGlyphs: TerminalRenderGlyphs,
+    ) {
         val writeIndex = acquireWritableIndex()
         val back = buffers[writeIndex]
         var published = false
@@ -108,14 +119,14 @@ public class TerminalRenderPublisher(
             // The selected back buffer is writer-exclusive until publish or
             // release. Resize and UI readers are blocked from mutating or
             // leasing this specific buffer through publisher state.
-            back.updateFrom(reader, scrollbackOffset, viewportRows)
+            back.updateFrom(reader, scrollbackOffset, viewportRows, registeredGlyphs)
 
             publishLock.withLock {
                 writerOwned[writeIndex] = false
                 val retiredIndex = frontIndex
                 frontIndex = writeIndex
                 frontRef.set(buffers[frontIndex])
-                if (retiredIndex != NO_FRONT) clearRetiredImages(retiredIndex)
+                if (retiredIndex != NO_FRONT) clearRetiredResources(retiredIndex)
                 published = true
                 bufferAvailable.signalAll()
             }
@@ -208,7 +219,7 @@ public class TerminalRenderPublisher(
             require(index >= 0) { "Cache does not belong to this publisher" }
             check(readerCounts[index] > 0) { "Render cache has no reader lease" }
             readerCounts[index]--
-            clearRetiredImages(index)
+            clearRetiredResources(index)
             bufferAvailable.signalAll()
         }
     }
@@ -219,15 +230,16 @@ public class TerminalRenderPublisher(
                 "TerminalRenderPublisher writer lease underflow for buffer $index"
             }
             writerOwned[index] = false
-            clearRetiredImages(index)
+            clearRetiredResources(index)
             bufferAvailable.signalAll()
         }
     }
 
     /** Called under [publishLock]; pinned readers and an in-progress writer retain their resources. */
-    private fun clearRetiredImages(index: Int) {
+    private fun clearRetiredResources(index: Int) {
         if (index != frontIndex && readerCounts[index] == 0 && !writerOwned[index]) {
             buffers[index].images.clear()
+            buffers[index].registeredGlyphs = TerminalRenderGlyphs.EMPTY
         }
     }
 

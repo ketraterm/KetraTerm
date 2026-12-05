@@ -17,6 +17,7 @@ package io.github.ketraterm.ui.swing.render
 
 import io.github.ketraterm.render.api.TerminalColorPalette
 import io.github.ketraterm.render.api.TerminalRenderBufferKind
+import io.github.ketraterm.render.api.TerminalRenderGlyphs
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.ui.swing.api.CellSelection
 import io.github.ketraterm.ui.swing.api.SwingHyperlinkPresentation
@@ -68,6 +69,8 @@ internal class GridPainter(
     }
 
     fun clearImages() = graphicsPainter.clear()
+
+    fun updateRegisteredGlyphs(glyphs: TerminalRenderGlyphs): Boolean = textPainter.updateRegisteredGlyphs(glyphs)
 
     /**
      * Clears [width] x [height] with the terminal default background.

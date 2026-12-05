@@ -366,6 +366,17 @@ public class TerminalSession private constructor(
         }
     private var clipboardReads: ClipboardReadHandler? = null
     private var kittyClipboard: KittyClipboardHandler? = null
+    private val glyphProtocol = GlyphProtocolHandler()
+    private val glyphReplyOutput =
+        object : SessionTerminalHostOutput() {
+            override fun writeBytes(
+                bytes: ByteArray,
+                offset: Int,
+                length: Int,
+            ) {
+                outboundWriter.submit { outboundWriter.append(bytes, offset, length) }
+            }
+        }
     private val bulkInputEncoder =
         createInputEncoder(
             object : TerminalInputState {
@@ -1647,6 +1658,17 @@ public class TerminalSession private constructor(
      */
     public fun createClipboardPasteScope(): ClipboardPasteScope = ClipboardPasteScope(this)
 
+    /** Immutable glyph glossary from the latest successful frame publication. */
+    public val registeredGlyphs: StateFlow<TerminalRenderGlyphs> get() = glyphProtocol.state
+
+    /**
+     * Enables protocol negotiation while a renderer is bound to this session.
+     * Close the handle on unbind. The optional font coverage callback runs in parser order and
+     * must be thread-safe and return immediately from a prepared cache, or return null if unknown.
+     * When several renderers are attached, the first available answer is used.
+     */
+    public fun attachGlyphRenderer(fontCoverage: ((Int) -> Boolean?)? = null): AutoCloseable = glyphProtocol.attach(fontCoverage)
+
     /** Revokes pending or offered paste access after a host revokes clipboard consent. */
     public fun revokeClipboardPasteAuthorization() {
         kittyClipboard?.discardPasteAuthorization()
@@ -2103,7 +2125,7 @@ public class TerminalSession private constructor(
                         return
                     }
                     cancelSynchronizedOutputTimeout()
-                    runtime.publisher.updateAndPublish(this, offset, rows)
+                    publishRenderFrame(offset, rows)
                     publishedGeneration = generation
                     context.ensureActive()
                     mutableRenderGeneration.value = generation
@@ -2123,6 +2145,15 @@ public class TerminalSession private constructor(
                 immediateRenderRequests.receiveCatching()
             }
         }
+    }
+
+    private fun publishRenderFrame(
+        scrollbackOffset: Int,
+        viewportRows: Int,
+    ) {
+        val glyphs = glyphProtocol.snapshotForPublication()
+        runtime.publisher.updateAndPublish(this, scrollbackOffset, viewportRows, glyphs)
+        glyphProtocol.onPublished(glyphs)
     }
 
     /**
@@ -2332,7 +2363,7 @@ public class TerminalSession private constructor(
                     cleanup { runtime.shellIntegration?.sessionClosed() }
                     cleanup {
                         val request = pendingRenderRequest.get()
-                        runtime.publisher.updateAndPublish(this, unpackScrollbackOffset(request), unpackViewportRows(request))
+                        publishRenderFrame(unpackScrollbackOffset(request), unpackViewportRows(request))
                         mutableRenderGeneration.value = pendingRenderGeneration.incrementAndGet()
                     }
                 }
@@ -2741,6 +2772,11 @@ public class TerminalSession private constructor(
                 session.drainResponses()
                 kittyClipboard.accept(packet)
             }
+            recordingHostEvents.onGlyphProtocol = { command, repliesAllowed ->
+                if (repliesAllowed) session.drainResponses()
+                session.glyphProtocol.accept(command, repliesAllowed, session.glyphReplyOutput)
+            }
+            recordingHostEvents.onClearGlyphGlossary = session.glyphProtocol::reset
             recordingHostEvents.cancelKittyClipboardUpload = kittyClipboard::cancelUpload
             recordingHostEvents.cancelKittyPasteAuthorization = { kittyClipboard.discardPasteAuthorization() }
             return session
@@ -2776,6 +2812,20 @@ private class SessionHostEventSink(
     var resizeConnector: ((Int, Int) -> Unit)? = null
     var clipboardReadRequest: ((TerminalClipboardReadRequest) -> Unit)? = null
     var kittyClipboardPacket: ((TerminalKittyClipboardPacket) -> Unit)? = null
+    var onGlyphProtocol: ((TerminalGlyphCommand, Boolean) -> Unit)? = null
+    var onClearGlyphGlossary: (() -> Unit)? = null
+
+    override fun glyphProtocol(
+        command: TerminalGlyphCommand,
+        repliesAllowed: Boolean,
+    ) {
+        onGlyphProtocol?.invoke(command, repliesAllowed)
+    }
+
+    override fun clearGlyphGlossary() {
+        onClearGlyphGlossary?.invoke()
+    }
+
     var cancelKittyClipboardUpload: (() -> Unit)? = null
     var cancelKittyPasteAuthorization: (() -> Unit)? = null
 

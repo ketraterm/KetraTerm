@@ -725,6 +725,42 @@ class SwingTerminalInteractionSettingsTest {
         }
 
     @Test
+    fun `bound view draws a registered glyph in the cell color and clips a two-cell hint`() =
+        fixture {
+            val icon = String(Character.toChars(0x100000))
+            val square = "AAEAAAAAA+gD6AADAAAJAwAAA+gAAPwYAAAAAAPoAAA="
+            val first = Rectangle()
+            val second = Rectangle()
+            assertTrue(view.copyCellBounds(0, 0, first))
+            assertTrue(view.copyCellBounds(1, 0, second))
+
+            fun paintCellCenter(bounds: Rectangle): Int {
+                val image = BufferedImage(view.width, view.height, BufferedImage.TYPE_INT_ARGB)
+                val g = image.createGraphics()
+                try {
+                    view.paint(g)
+                } finally {
+                    g.dispose()
+                }
+                return image.getRGB(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+            }
+
+            feed("\u001b[?25l\u001b[H\u001b[38;2;255;0;0m" + icon + " ")
+            val fallback = paintCellCenter(first)
+            feed("\u001b_25a1;r;cp=100000;width=2;size=stretch;$square\u001b\\")
+            val red = java.awt.Color.RED.rgb
+            assertEquals(red, paintCellCenter(first))
+            assertEquals(red, paintCellCenter(second))
+            feed("\u001b[1;2H\u001b[0mX")
+            assertEquals(red, paintCellCenter(first))
+            assertNotEquals(red, paintCellCenter(second))
+            feed("\u001b[?2026h\u001b_25a1;c;cp=100000\u001b\\")
+            assertEquals(red, paintCellCenter(first))
+            feed("\u001b[?2026l")
+            assertEquals(fallback, paintCellCenter(first))
+        }
+
+    @Test
     fun `clipboard actions and local middle paste offer MIME data while supplied text stays bracketed`() {
         val sources = mutableListOf<Boolean>()
         val middleClickRequests = mutableListOf<SwingTerminalMiddleClickPasteRequest>()

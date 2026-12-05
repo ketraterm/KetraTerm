@@ -18,6 +18,7 @@ package io.github.ketraterm.ui.swing.render
 import io.github.ketraterm.render.api.TerminalColorPalette
 import io.github.ketraterm.render.api.TerminalRenderBufferKind
 import io.github.ketraterm.render.api.TerminalRenderFrame
+import io.github.ketraterm.render.api.TerminalRenderGlyphs
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.render.cache.TerminalRenderRowSnapshot
 import io.github.ketraterm.session.TerminalShellIntegrationView
@@ -263,6 +264,10 @@ internal class StickyCommandHeader(
         if (visible && g.hitClip(bounds.x, bounds.y, bounds.width, paintHeight)) {
             g.drawImage(image, bounds.x, bounds.y, bounds.width, paintHeight, null)
         }
+    }
+
+    fun updateRegisteredGlyphs(glyphs: TerminalRenderGlyphs) {
+        if (promptPainter.updateRegisteredGlyphs(glyphs)) rasterPrompt = null
     }
 
     fun reset() {

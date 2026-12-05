@@ -287,6 +287,25 @@ and the [producer contract](docs/session-concurrency-locks.md#selected-shell-int
 Add [`ketraterm-shell-integration`](../ketraterm-shell-integration/README.md) and
 select `OscShellIntegration` through `shellIntegration` when launching a shell
 with compatible hooks. Factory selection does not install shell scripts.
+## Registered glyphs
+
+`SwingTerminal` enables [Glyph Protocol](../docs/reference/protocol.md#glyph-protocol)
+support for its bound session. A custom frontend can opt in by calling
+`session.attachGlyphRenderer()` on a session assembled with `TerminalSession.create`.
+Keep the returned `AutoCloseable` for the renderer's lifetime and close it on
+unbind. The session advertises support while at least one renderer is attached,
+subject to terminal-response policy.
+
+Use `session.readPublishedFrame { frame -> … }` to read the copied cells and
+`frame.registeredGlyphs` together. The glossary maps codepoints to read-only
+outlines and placement metrics. Observe `session.renderGeneration` for frame
+invalidation. `session.registeredGlyphs` separately exposes the latest published
+glossary to consumers that only need glyph metadata.
+
+Use the cell's resolved foreground and retain its original codepoint for text
+operations. Embedders with precomputed font coverage can pass a fast,
+thread-safe callback to `attachGlyphRenderer`.
+
 ## Custom assembly
 
 `TerminalSession.create(terminal, renderReader, connector)` supports separate core

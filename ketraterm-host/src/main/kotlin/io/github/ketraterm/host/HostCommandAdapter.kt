@@ -73,6 +73,7 @@ public class HostCommandAdapter
         @Volatile private var defaultBackarrowSendsBackspace: Boolean = false,
     ) : TerminalAsciiCommandSink,
         TerminalKittyClipboardCommandSink,
+        TerminalGlyphCommandSink,
         TerminalProgressCommandSink,
         TerminalProgramStatusCommandSink,
         TerminalProgramResumeCommandSink {
@@ -284,6 +285,7 @@ public class HostCommandAdapter
             val previousPalette = terminal.palette
             val hadHyperlinks = hyperlinkIds.isNotEmpty()
             terminal.reset()
+            hostEvents.clearGlyphGlossary()
             discardKittyClipboardUpload()
             hostEvents.discardKittyPasteAuthorization()
             requestedPointerShape = null
@@ -1007,6 +1009,10 @@ public class HostCommandAdapter
                 TerminalClipboardDecision.ALLOWED_BY_POLICY, TerminalClipboardDecision.PROMPT_REQUIRED -> policy.maxDecodedBytes
                 else -> 0
             }
+        }
+
+        override fun glyphProtocol(command: TerminalGlyphCommand) {
+            hostEvents.glyphProtocol(command, hostPolicy.terminalResponsePolicy.isAllowed)
         }
 
         override fun kittyClipboard(packet: TerminalKittyClipboardPacket) {

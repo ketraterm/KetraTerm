@@ -11,6 +11,13 @@ public final class io/github/ketraterm/input/TerminalClipboardReply$Companion {
 	public final fun prepare-ou9BDLw (Ljava/lang/String;Ljava/lang/String;II)Lio/github/ketraterm/input/TerminalClipboardReply;
 }
 
+public final class io/github/ketraterm/input/TerminalGlyphReply {
+	public static final field INSTANCE Lio/github/ketraterm/input/TerminalGlyphReply;
+	public final fun completion (Lio/github/ketraterm/protocol/host/TerminalHostOutput;CLjava/lang/Integer;Ljava/lang/String;)V
+	public final fun query (Lio/github/ketraterm/protocol/host/TerminalHostOutput;Lio/github/ketraterm/protocol/TerminalGlyphCommand$Query;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun support (Lio/github/ketraterm/protocol/host/TerminalHostOutput;)V
+}
+
 public final class io/github/ketraterm/input/TerminalInputEncoders {
 	public static final field INSTANCE Lio/github/ketraterm/input/TerminalInputEncoders;
 	public static final fun create (Lio/github/ketraterm/core/api/TerminalInputState;Lio/github/ketraterm/protocol/host/TerminalHostOutput;)Lio/github/ketraterm/input/api/TerminalInputEncoder;
