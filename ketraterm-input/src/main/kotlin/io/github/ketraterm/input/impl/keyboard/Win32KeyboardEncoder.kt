@@ -22,12 +22,15 @@ import io.github.ketraterm.input.event.TerminalModifiers
 import io.github.ketraterm.input.impl.InputScratchBuffer
 import io.github.ketraterm.protocol.host.TerminalHostOutput
 
+internal const val NO_WIN32_VIRTUAL_KEY = -1
+
 /** Encodes console key records when ConPTY requests Win32 input mode. */
 internal class Win32KeyboardEncoder(
     private val output: TerminalHostOutput,
     private val scratch: InputScratchBuffer,
 ) {
-    fun encode(event: TerminalKeyEvent): Boolean {
+    /** Returns the virtual key actually written, or [NO_WIN32_VIRTUAL_KEY] for fallback. */
+    fun encode(event: TerminalKeyEvent): Int {
         val key = event.key
         val modifiers = event.modifiers
         val representable =
@@ -38,26 +41,51 @@ internal class Win32KeyboardEncoder(
             } else {
                 MODIFIERS
             }
-        if (modifiers and representable.inv() != 0) return false
+        if (modifiers and representable.inv() != 0) return NO_WIN32_VIRTUAL_KEY
 
+        return encodeRecord(event, printableIdentity(event))
+    }
+
+    fun encodePhase(
+        event: TerminalKeyEvent,
+        press: TerminalKeyEvent,
+        virtualKey: Int,
+    ) {
+        encodeRecord(event, printableIdentity(press), virtualKey)
+    }
+
+    private fun printableIdentity(event: TerminalKeyEvent): Int =
+        when {
+            event.unshiftedCodepoint != TerminalKeyEvent.NO_CODEPOINT -> event.unshiftedCodepoint
+            TerminalModifiers.hasCtrl(event.modifiers) || event.codepoint == ' '.code -> event.codepoint
+            else -> TerminalKeyEvent.NO_CODEPOINT
+        }
+
+    private fun encodeRecord(
+        event: TerminalKeyEvent,
+        identity: Int,
+        originalVirtualKey: Int = NO_WIN32_VIRTUAL_KEY,
+    ): Int {
+        val key = event.key
+        val modifiers = event.modifiers
         val isDown = event.type != TerminalKeyEventType.RELEASE
         val flags = controlKeyState(modifiers, if (isDown) key else null)
         if (key != null) {
-            val record = KEYS[key.ordinal] ?: return false
-            writeRecord(record.virtualKey, record.scanCode, record.character, isDown, flags or record.flags)
-            return true
+            val record = KEYS[key.ordinal] ?: return NO_WIN32_VIRTUAL_KEY
+            val character =
+                when {
+                    event.associatedText != null -> event.associatedText[0].code
+                    key == TerminalKey.NUMPAD_DECIMAL && !isDown -> 0
+                    else -> record.character
+                }
+            writeRecord(record.virtualKey, record.scanCode, character, isDown, flags or record.flags)
+            return record.virtualKey
         }
 
         val codepoint = event.codepoint
-        if (codepoint == TerminalKeyEvent.TEXT_ONLY_CODEPOINT) return false
+        if (codepoint == TerminalKeyEvent.TEXT_ONLY_CODEPOINT) return NO_WIN32_VIRTUAL_KEY
         val ctrl = TerminalModifiers.hasCtrl(modifiers)
-        val identity =
-            when {
-                event.unshiftedCodepoint != TerminalKeyEvent.NO_CODEPOINT -> event.unshiftedCodepoint
-                ctrl || codepoint == ' '.code -> codepoint
-                else -> TerminalKeyEvent.NO_CODEPOINT
-            }
-        val virtualKey = textVirtualKey(identity)
+        val virtualKey = if (originalVirtualKey == NO_WIN32_VIRTUAL_KEY) textVirtualKey(identity) else originalVirtualKey
         val character =
             when {
                 !ctrl -> codepoint
@@ -70,6 +98,7 @@ internal class Win32KeyboardEncoder(
             }
         if (character <= 0xffff) {
             writeRecord(virtualKey, if (virtualKey == VK_SPACE) SPACE_SCAN else 0, character, isDown, flags)
+            return virtualKey
         } else {
             // Console records have one UTF-16 code unit. Encode the pair in one write.
             scratch.clear()
@@ -77,7 +106,7 @@ internal class Win32KeyboardEncoder(
             appendRecord(VK_PACKET, 0, Character.lowSurrogate(character).code, isDown, flags)
             scratch.writeTo(output)
         }
-        return true
+        return VK_PACKET
     }
 
     private fun controlKeyState(

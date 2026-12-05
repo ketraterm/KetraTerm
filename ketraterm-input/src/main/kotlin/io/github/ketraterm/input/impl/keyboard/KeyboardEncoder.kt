@@ -16,6 +16,7 @@
 package io.github.ketraterm.input.impl.keyboard
 
 import io.github.ketraterm.core.api.TerminalInputState
+import io.github.ketraterm.input.api.TerminalKeyReportEncoder
 import io.github.ketraterm.input.event.TerminalKeyEvent
 import io.github.ketraterm.input.event.TerminalKeyEventType
 import io.github.ketraterm.input.impl.InputScratchBuffer
@@ -67,20 +68,40 @@ internal class KeyboardEncoder(
         modeBits: Long,
         win32Input: Boolean = false,
     ) {
+        encodeEvent(event, modeBits, win32Input, trackPress = false)
+    }
+
+    fun encodePress(
+        event: TerminalKeyEvent,
+        modeBits: Long,
+        win32Input: Boolean,
+    ): TerminalKeyReportEncoder.KeyReport? = encodeEvent(event, modeBits, win32Input, trackPress = true)
+
+    private fun encodeEvent(
+        event: TerminalKeyEvent,
+        modeBits: Long,
+        win32Input: Boolean,
+        trackPress: Boolean,
+    ): TerminalKeyReportEncoder.KeyReport? {
         val kittyFlags = TerminalInputState.kittyKeyboardFlags(modeBits)
         val useKittyEncoding = kittyFlags and KITTY_ENCODING_FLAGS != 0
-        if (win32Input && !useKittyEncoding && win32.encode(event)) return
+        if (win32Input && !useKittyEncoding) {
+            val virtualKey = win32.encode(event)
+            if (virtualKey != NO_WIN32_VIRTUAL_KEY) {
+                return if (trackPress) TerminalKeyReportEncoder.KeyReport { win32.encodePhase(it, event, virtualKey) } else null
+            }
+        }
         if (
             event.type == TerminalKeyEventType.RELEASE &&
             (kittyFlags and KittyKeyboardProgressiveFlag.REPORT_EVENT_TYPES) == 0
         ) {
-            return
+            return null
         }
         if (
             event.codepoint == TerminalKeyEvent.TEXT_ONLY_CODEPOINT &&
             (kittyFlags and KittyKeyboardProgressiveFlag.REPORT_ALL_KEYS_AS_ESCAPE_CODES) == 0
         ) {
-            if (event.type == TerminalKeyEventType.RELEASE) return
+            if (event.type == TerminalKeyEventType.RELEASE) return null
             val text = checkNotNull(event.associatedText)
             var index = 0
             while (index < text.length) {
@@ -88,13 +109,16 @@ internal class KeyboardEncoder(
                 CsiWriter.writeUtf8Codepoint(scratch, output, codepoint)
                 index += Character.charCount(codepoint)
             }
-            return
+            return null
         }
         if (useKittyEncoding) {
-            kitty.encode(event, kittyFlags, modeBits)
+            if (kitty.encode(event, kittyFlags, modeBits) && trackPress) {
+                return TerminalKeyReportEncoder.KeyReport { kitty.encode(it, kittyFlags, modeBits, reportedPress = true) }
+            }
         } else {
             legacy.encode(event, modeBits)
         }
+        return null
     }
 
     private companion object {

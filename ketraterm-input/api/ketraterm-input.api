@@ -70,6 +70,18 @@ public abstract interface class io/github/ketraterm/input/api/TerminalInputEncod
 	public abstract fun create (Lio/github/ketraterm/core/api/TerminalInputState;Lio/github/ketraterm/protocol/host/TerminalHostOutput;Lio/github/ketraterm/input/policy/TerminalInputPolicy;)Lio/github/ketraterm/input/api/TerminalInputEncoder;
 }
 
+public abstract interface class io/github/ketraterm/input/api/TerminalKeyReportEncoder : io/github/ketraterm/input/api/TerminalInputEncoder {
+	public abstract fun encodeKeyPress (Lio/github/ketraterm/input/event/TerminalKeyEvent;)Lio/github/ketraterm/input/api/TerminalKeyReportEncoder$KeyReport;
+}
+
+public final class io/github/ketraterm/input/api/TerminalKeyReportEncoder$DefaultImpls {
+	public static fun encodeTextReplacement (Lio/github/ketraterm/input/api/TerminalKeyReportEncoder;Lio/github/ketraterm/input/event/TerminalTextReplacementEvent;)V
+}
+
+public abstract interface class io/github/ketraterm/input/api/TerminalKeyReportEncoder$KeyReport {
+	public abstract fun encodePhase (Lio/github/ketraterm/input/event/TerminalKeyEvent;)V
+}
+
 public final class io/github/ketraterm/input/event/TerminalFocusEvent : io/github/ketraterm/input/event/TerminalInputEvent {
 	public fun <init> (Z)V
 	public final fun component1 ()Z

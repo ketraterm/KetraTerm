@@ -1204,6 +1204,7 @@ public class SwingTerminal
             addInputMethodListener(
                 object : InputMethodListener {
                     override fun inputMethodTextChanged(event: InputMethodEvent) {
+                        inputController.discardTypedKeyIdentity()
                         val text = event.text
                         inlineCompositionActive = text != null && text.endIndex - text.beginIndex > event.committedCharacterCount
                         if (inlineCompositionActive) {

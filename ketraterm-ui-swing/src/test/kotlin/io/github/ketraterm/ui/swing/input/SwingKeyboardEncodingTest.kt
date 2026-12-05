@@ -21,6 +21,7 @@ import io.github.ketraterm.host.HostCommandAdapter
 import io.github.ketraterm.input.TerminalInputEncoders
 import io.github.ketraterm.parser.api.TerminalParsers
 import io.github.ketraterm.protocol.host.TerminalHostOutput
+import io.github.ketraterm.protocol.keyboard.KittyKeyboardProgressiveFlag
 import org.junit.jupiter.api.Test
 import java.awt.Canvas
 import java.awt.event.KeyEvent
@@ -33,6 +34,58 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SwingKeyboardEncodingTest {
+    @Test
+    fun `shifted printable keys keep their identity and typed character across modes`() =
+        onEdt {
+            val fixture = Fixture(KittyKeyboardProgressiveFlag.ENCODER_SUPPORTED_MASK) { false }
+            val shift = KeyEvent.SHIFT_DOWN_MASK
+            val altShift = KeyEvent.ALT_DOWN_MASK or shift
+
+            assertEquals("A", fixture.printableStroke(KeyEvent.VK_A, 'A', shift))
+            assertEquals("@", fixture.printableStroke(KeyEvent.VK_2, '@', shift))
+            assertEquals("\u001bA", fixture.printableStroke(KeyEvent.VK_A, 'A', altShift))
+
+            fixture.receive("\u001b[=1u")
+            assertEquals("A", fixture.printableStroke(KeyEvent.VK_A, 'A', shift))
+            assertEquals("@", fixture.printableStroke(KeyEvent.VK_2, '@', shift))
+            assertEquals("\u001b[97;4u", fixture.printableStroke(KeyEvent.VK_A, 'A', altShift))
+
+            fixture.receive("\u001b[=8u")
+            assertEquals("\u001b[97;2u", fixture.printableStroke(KeyEvent.VK_A, 'A', shift))
+            assertEquals("\u001b[50;2u", fixture.printableStroke(KeyEvent.VK_2, '@', shift))
+            assertEquals("\u001b[32;2u", fixture.printableStroke(KeyEvent.VK_SPACE, ' ', shift))
+            assertEquals("\u001b[59;2u", fixture.printableStroke(KeyEvent.VK_SEMICOLON, ':', shift))
+
+            fixture.receive("\u001b[=10u")
+            assertEquals("\u001b[97;2:1u\u001b[97;2:3u", fixture.printableStroke(KeyEvent.VK_A, 'A', shift))
+
+            fixture.receive("\u001b[=0u\u001b[?9001h")
+            assertEquals("\u001b[65;0;65;1;16;1_\u001b[65;0;65;0;16;1_", fixture.printableStroke(KeyEvent.VK_A, 'A', shift))
+            assertEquals("\u001b[50;0;64;1;16;1_\u001b[50;0;64;0;16;1_", fixture.printableStroke(KeyEvent.VK_2, '@', shift))
+            assertEquals("\u001b[32;57;32;1;16;1_\u001b[32;57;32;0;16;1_", fixture.printableStroke(KeyEvent.VK_SPACE, ' ', shift))
+            assertEquals("\u001b[65;0;65;1;18;1_\u001b[65;0;65;0;18;1_", fixture.printableStroke(KeyEvent.VK_A, 'A', altShift))
+        }
+
+    @Test
+    fun `decimal retains its keypad identity and uses the typed separator when the protocol carries text`() =
+        onEdt {
+            var numLock = true
+            val fixture = Fixture(KittyKeyboardProgressiveFlag.ENCODER_SUPPORTED_MASK) { numLock }
+            assertEquals(",", fixture.stroke(KeyEvent.VK_DECIMAL, ','))
+            fixture.receive("\u001b=")
+            numLock = false
+            assertEquals("\u001bOn", fixture.stroke(KeyEvent.VK_DECIMAL, ','))
+
+            fixture.receive("\u001b[?9001h")
+            numLock = true
+            assertEquals("\u001b[110;0;44;1;32;1_\u001b[110;0;0;0;32;1_", fixture.stroke(KeyEvent.VK_DECIMAL, ','))
+
+            fixture.receive("\u001b[=1u")
+            assertEquals("\u001b[57409;129u", fixture.stroke(KeyEvent.VK_DECIMAL, ','))
+            fixture.receive("\u001b[=24u")
+            assertEquals("\u001b[57409;129;44u", fixture.stroke(KeyEvent.VK_DECIMAL, ','))
+        }
+
     @Test
     fun `Ctrl punctuation keeps its identity until the negotiated encoder writes it`() =
         onEdt {
@@ -132,11 +185,12 @@ class SwingKeyboardEncodingTest {
         }
 
     private class Fixture(
+        kittyKeyboardSupportedFlags: Int = KittyKeyboardProgressiveFlag.DEFAULT_HOST_SUPPORTED_MASK,
         numLockState: () -> Boolean,
     ) {
         val terminal = TerminalBuffers.create(10, 3)
-        private val parser = TerminalParsers.create(HostCommandAdapter(terminal))
-        private val mapper = SwingKeyMapper(numLockState)
+        private val parser = TerminalParsers.create(HostCommandAdapter(terminal, kittyKeyboardSupportedFlags = kittyKeyboardSupportedFlags))
+        private val mapper = SwingKeyMapper(numLockState, capsLockState = { false })
         private val source = Canvas()
         private val output = ByteArrayOutputStream()
         private val encoder =
@@ -169,6 +223,12 @@ class SwingKeyboardEncodingTest {
             typedCharacter: Char,
         ): String = stroke(keyCode, typedCharacter, modifiers = KeyEvent.CTRL_DOWN_MASK)
 
+        fun printableStroke(
+            keyCode: Int,
+            typedCharacter: Char,
+            modifiers: Int,
+        ): String = stroke(keyCode, typedCharacter, modifiers = modifiers)
+
         private fun stroke(
             keyCode: Int,
             character: Char,
@@ -176,11 +236,13 @@ class SwingKeyboardEncodingTest {
             modifiers: Int = 0,
         ): String {
             output.reset()
-            val pressed = KeyEvent(source, KeyEvent.KEY_PRESSED, 0L, modifiers, keyCode, character, keyLocation)
+            val pressed = KeyEvent(source, KeyEvent.KEY_PRESSED, 0L, modifiers, keyCode, KeyEvent.CHAR_UNDEFINED, keyLocation)
             val typed = KeyEvent(source, KeyEvent.KEY_TYPED, 0L, modifiers, KeyEvent.VK_UNDEFINED, character)
             val released = KeyEvent(source, KeyEvent.KEY_RELEASED, 0L, modifiers, keyCode, character, keyLocation)
-            encoder.encodeKey(assertNotNull(mapper.keyPressed(pressed)))
-            assertNull(mapper.keyTyped(typed))
+            val press = mapper.keyPressed(pressed)
+            if (press != null) encoder.encodeKey(press)
+            val typedKey = mapper.keyTyped(typed)
+            if (press == null) encoder.encodeKey(assertNotNull(typedKey)) else assertNull(typedKey)
             encoder.encodeKey(assertNotNull(mapper.keyReleased(released)))
             return output.toString(StandardCharsets.US_ASCII)
         }
