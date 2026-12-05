@@ -64,6 +64,34 @@ class OutboundWriterTest {
         }
 
     @Test
+    fun `paste offer leaves a data reply slot available before writing finishes`() =
+        runTest {
+            val connector = MockConnector()
+            val writer = OutboundWriter(connector, Any())
+            val lane = OutboundWriter.ReplyLane.CLIPBOARD_OFFER
+            var releases = 0
+            assertTrue(
+                writer.submitReply(
+                    1,
+                    lane = lane,
+                    write = {
+                        assertFalse(writer.submitReply(1, lane = lane, write = { fail("offer is active") }, release = { releases++ }))
+                        assertTrue(writer.submitReply(1, write = { connector.write(byteArrayOf(2)) }, release = { releases++ }))
+                        connector.write(byteArrayOf(1))
+                    },
+                    release = { releases++ },
+                ),
+            )
+            backgroundScope.launch(StandardTestDispatcher(testScheduler)) { writer.run() }
+            runCurrent()
+            assertArrayEquals(byteArrayOf(1, 2), connector.writtenBytes)
+            assertEquals(2, releases)
+            assertTrue(writer.submitReply(1, lane = lane, write = { fail("closed before write") }, release = { releases++ }))
+            writer.close()
+            assertEquals(3, releases)
+        }
+
+    @Test
     fun `wrap growth and rollback retain exactly the committed bytes`() =
         runTest {
             val connector = MockConnector()

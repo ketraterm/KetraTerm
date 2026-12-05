@@ -109,6 +109,7 @@ internal class KetraTermSettings(
                     writePermission = config.clipboardWrite,
                     readPermission = config.clipboardRead,
                     maxDecodedBytes = config.clipboardMaxDecodedBytes,
+                    maxMimeWriteBytes = config.clipboardMaxMimeWriteBytes,
                 ),
             windowManipulationPolicy =
                 if (config.shellRequestResizeWindow || config.shellRequestWindowManipulation) {

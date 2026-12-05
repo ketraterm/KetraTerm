@@ -37,7 +37,7 @@ Hosts choose their own product settings and supply overrides at the owning bound
 | Application shortcuts | No copy/paste, tab, zoom, or search bindings installed by the reusable view. | Install host actions through `hostKeyHandler` and host key bindings. The optional host shortcut map is explicitly installed. |
 | Terminal mouse input | Reporting enabled; alternate-screen wheel-to-arrow fallback enabled when the application permits alternate scrolling. | Set `mouseReportingEnabled` and `alternateScreenWheelToArrowEnabled`. |
 | Suggestions | Master switch disabled; no provider installed. | Enable `smartSuggestionsEnabled` and install a provider on the EDT. |
-| OSC 52 clipboard | Reads and writes denied; decoded payload bound is 1 MiB if permitted. | Set session `HostPolicy.clipboardPolicy` and supply host execution/consent. |
+| Clipboard requests | Reads and writes denied. Eligible OSC 52 and OSC 1337 Copy writes have a default 1 MiB decoded limit. | Set session `HostPolicy.clipboardPolicy` and supply host execution/consent. |
 | Hyperlink activation | Ctrl/Cmd-click; the system handler permits HTTP, HTTPS, and mailto. Detection from ordinary text is disabled. | Replace `hyperlinkHandler`, install a detector, or set the OSC 8 gesture policy. `TerminalHyperlinkHandler.NONE` denies activation. |
 | Other terminal controls | Title, hyperlink metadata, working directory, notifications, window requests, palette, progress, and allowlisted terminal replies permitted by `HostPolicy`. | Select permissions for the entire session; callbacks and product actions remain host-owned. |
 

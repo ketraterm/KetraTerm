@@ -16,10 +16,7 @@
 package io.github.ketraterm.workspace
 
 import io.github.ketraterm.core.TerminalBuffers
-import io.github.ketraterm.host.HostPolicy
-import io.github.ketraterm.host.TerminalClipboardPromptEvent
-import io.github.ketraterm.host.TerminalClipboardReadRequest
-import io.github.ketraterm.host.TerminalClipboardWriteEvent
+import io.github.ketraterm.host.*
 import io.github.ketraterm.input.policy.PasteControlPolicy
 import io.github.ketraterm.protocol.*
 import io.github.ketraterm.pty.PtyEventListener
@@ -570,6 +567,16 @@ public class TerminalWorkspace internal constructor(
                 val tab = tabById(tabId) ?: return TerminalClipboardReadResult.Unavailable
                 if (tab.session !== session) return TerminalClipboardReadResult.Unavailable
                 return listener.readClipboard(tab, request)
+            }
+
+            override suspend fun accessMimeClipboard(
+                session: TerminalSession,
+                request: TerminalMimeClipboardRequest,
+            ): TerminalMimeClipboardResult {
+                currentCoroutineContext().ensureActive()
+                val tab = tabById(tabId) ?: return TerminalMimeClipboardResult.Unavailable
+                if (tab.session !== session) return TerminalMimeClipboardResult.Unavailable
+                return listener.accessMimeClipboard(tab, request)
             }
 
             override fun terminalClipboardWrite(
@@ -1320,6 +1327,12 @@ public interface TerminalWorkspaceListener {
         tab: TerminalWorkspaceTab,
         request: TerminalClipboardReadRequest,
     ): TerminalClipboardReadResult = TerminalClipboardReadResult.Unavailable
+
+    /** Performs a MIME clipboard operation for [tab] on a session worker with host-owned consent. */
+    public suspend fun accessMimeClipboard(
+        tab: TerminalWorkspaceTab,
+        request: TerminalMimeClipboardRequest,
+    ): TerminalMimeClipboardResult = TerminalMimeClipboardResult.Unavailable
 
     public companion object {
         /**

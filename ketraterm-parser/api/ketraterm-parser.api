@@ -186,6 +186,15 @@ public final class io/github/ketraterm/parser/spi/TerminalCommandSink$DefaultImp
 	public static fun requestTerminalVersion (Lio/github/ketraterm/parser/spi/TerminalCommandSink;)V
 }
 
+public abstract interface class io/github/ketraterm/parser/spi/TerminalKittyClipboardCommandSink {
+	public fun discardKittyClipboardUpload ()V
+	public abstract fun kittyClipboard (Lio/github/ketraterm/protocol/TerminalKittyClipboardPacket;)V
+}
+
+public final class io/github/ketraterm/parser/spi/TerminalKittyClipboardCommandSink$DefaultImpls {
+	public static fun discardKittyClipboardUpload (Lio/github/ketraterm/parser/spi/TerminalKittyClipboardCommandSink;)V
+}
+
 public abstract interface class io/github/ketraterm/parser/spi/TerminalProgramResumeCommandSink {
 	public abstract fun getProgramResumeCapture ()Lio/github/ketraterm/parser/api/TerminalProgramResumeCapture;
 }

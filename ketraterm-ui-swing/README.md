@@ -184,10 +184,15 @@ calling `pasteText`. The host must discard results from an obsolete binding.
 
 `pasteClipboardText()` starts an asynchronous clipboard request on the EDT.
 The system service performs native reads on a worker. `true` means the request
-was accepted; empty text, denied consent, or a stale binding produces no input.
-An outstanding read, an unavailable session, or an off-EDT call returns `false`.
-`pasteText()` still returns session admission. Both paths preserve session paste
-policy and bracketed-paste handling; neither return value promises delivery.
+was accepted. Empty text, denied consent, or a stale binding can leave it
+without output. An outstanding text read, an unavailable session, or an off-EDT
+call returns `false`.
+
+A session with [Kitty paste events](../docs/reference/protocol.md#kitty-paste-events)
+enabled offers clipboard MIME types through the session instead of reading text
+through the Swing clipboard service. `pasteText()` accepts caller-supplied text
+and retains the session's text paste policy and bracketed-paste handling.
+Both return values report admission.
 
 `copyOnSelection` copies a nonempty selection at local primary-button gesture
 completion. It defaults to `false` and uses the supplied clipboard handler.
@@ -202,8 +207,9 @@ dispatches native access to a worker.
 uses `middleClickPasteSource`: `SwingPasteSource.CLIPBOARD` by default, or
 `PRIMARY_SELECTION` for native primary-selection text. The built-in path reads
 only that source through the suspend clipboard operation. An unavailable primary selection
-never falls back to the ordinary clipboard. Keyboard, menu, and programmatic
-clipboard paste still use the ordinary clipboard.
+never falls back to the ordinary clipboard. Keyboard and menu paste actions
+use the ordinary clipboard. When Kitty mode 5522 is enabled, the active session
+handles the local gesture before the Swing text or custom middle-click provider.
 
 For asynchronous or custom access, install
 `SwingHostServices.middleClickPasteHandler`. It receives the source and local

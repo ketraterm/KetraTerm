@@ -352,6 +352,8 @@ internal class SettingsDialog(
     private val clipboardWriteCombo = createClipboardPermissionCombo(settings.config.clipboardWrite)
     private val clipboardReadCombo = createClipboardPermissionCombo(settings.config.clipboardRead)
     private val clipboardMaxDecodedBytesSpinner = createSpinner(settings.config.clipboardMaxDecodedBytes, 0, Int.MAX_VALUE, 1024, 150)
+    private val clipboardMaxMimeWriteBytesSpinner =
+        createSpinner(settings.config.clipboardMaxMimeWriteBytes, 0, KetraTermConfig.MAX_CLIPBOARD_MIME_WRITE_BYTES, 1024, 150)
     private val titlePermissionCheckbox =
         JCheckBox(appMessages.text("settings.allowTitle"), settings.config.titlePermission == TerminalTitlePermission.ALLOW)
 
@@ -413,6 +415,7 @@ internal class SettingsDialog(
         registerChangeListener(clipboardWriteCombo, updateApplyState)
         registerChangeListener(clipboardReadCombo, updateApplyState)
         registerChangeListener(clipboardMaxDecodedBytesSpinner, updateApplyState)
+        registerChangeListener(clipboardMaxMimeWriteBytesSpinner, updateApplyState)
         registerChangeListener(titlePermissionCheckbox, updateApplyState)
         registerChangeListener(pasteOnMiddleClickCheckbox, updateApplyState)
         registerChangeListener(pasteSanitizationCombo, updateApplyState)
@@ -845,6 +848,7 @@ internal class SettingsDialog(
         addFormRow(clipboardSection, 0, appMessages.text("settings.clipboardWrite"), clipboardWriteCombo)
         addFormRow(clipboardSection, 1, appMessages.text("settings.clipboardRead"), clipboardReadCombo)
         addFormRow(clipboardSection, 2, appMessages.text("settings.clipboardLimit"), clipboardMaxDecodedBytesSpinner)
+        addFormRow(clipboardSection, 3, appMessages.text("settings.clipboardMimeWriteLimit"), clipboardMaxMimeWriteBytesSpinner)
         panel.add(clipboardSection)
 
         panel.add(SectionHeader(appMessages.text("settings.paste")))
@@ -1006,6 +1010,7 @@ internal class SettingsDialog(
         clipboardWriteCombo.selectedItem = KetraTermConfig.DEFAULT_CLIPBOARD_WRITE
         clipboardReadCombo.selectedItem = KetraTermConfig.DEFAULT_CLIPBOARD_READ
         clipboardMaxDecodedBytesSpinner.value = KetraTermConfig.DEFAULT_CLIPBOARD_MAX_DECODED_BYTES
+        clipboardMaxMimeWriteBytesSpinner.value = KetraTermConfig.MAX_CLIPBOARD_MIME_WRITE_BYTES
         titlePermissionCheckbox.isSelected = KetraTermConfig.DEFAULT_TITLE_PERMISSION == TerminalTitlePermission.ALLOW
     }
 
@@ -1211,6 +1216,8 @@ internal class SettingsDialog(
             clipboardMaxDecodedBytes =
                 clipboardMaxDecodedBytesSpinner.value as? Int
                     ?: KetraTermConfig.DEFAULT_CLIPBOARD_MAX_DECODED_BYTES,
+            clipboardMaxMimeWriteBytes =
+                clipboardMaxMimeWriteBytesSpinner.value as? Int ?: KetraTermConfig.MAX_CLIPBOARD_MIME_WRITE_BYTES,
             titlePermission =
                 if (titlePermissionCheckbox.isSelected) {
                     TerminalTitlePermission.ALLOW

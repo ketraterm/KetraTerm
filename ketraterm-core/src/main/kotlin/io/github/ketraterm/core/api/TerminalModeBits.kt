@@ -150,6 +150,9 @@ public object TerminalModeBits {
     /** Last accepted DECCOLM selection, independent of ordinary window resizing. */
     public const val COLUMN_MODE_132: Long = 1L shl 36
 
+    /** Kitty MIME paste event reporting is enabled. */
+    public const val KITTY_PASTE_EVENTS: Long = 1L shl 37
+
     /**
      * Returns true when [flag] is set in [bits].
      *

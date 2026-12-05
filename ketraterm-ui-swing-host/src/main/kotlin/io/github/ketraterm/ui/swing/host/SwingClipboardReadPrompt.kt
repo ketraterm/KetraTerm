@@ -21,24 +21,38 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.swing.SwingUtilities
 
 /**
- * Cancellable read consent owned by one terminal pane. All operations belong to
+ * Cancellable clipboard consent owned by one terminal pane. All operations belong to
  * the EDT. The product presents its standard dialog and returns a handle that
  * closes it. No clipboard content is passed to the dialog.
  *
  * Cancellation and expiry clean up on the EDT, including for callers using other
  * coroutine dispatchers. Dismissal and pane disposal close the dialog before returning.
- * Blocking persists for this pane's lifetime, including later requests admitted with Allow.
+ * Read and write blocks persist independently for this pane's lifetime.
  * @param showDialog opens product UI, delivers a decision on the EDT, and returns its disposal handle.
  * @param messages host message bundle; choices keep their stable decision indices.
+ * @param onReadBlocked revokes any read grants retained by the pane's session.
  */
 public class SwingClipboardReadPrompt(
     private val messages: SwingHostMessages,
+    private val onReadBlocked: () -> Unit,
     private val showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
 ) : AutoCloseable {
+    /** Creates a localized prompt. */
+    public constructor(
+        messages: SwingHostMessages,
+        showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
+    ) : this(messages, {}, showDialog)
+
     /** Creates a prompt using the JVM display locale and bundled messages. */
     public constructor(
         showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
     ) : this(SwingHostMessages.forLocale(), showDialog)
+
+    /** Creates a prompt that revokes previously granted reads when the pane is blocked. */
+    public constructor(
+        onReadBlocked: () -> Unit,
+        showDialog: (request: SwingDialogRequest, decide: (Int?) -> Unit) -> AutoCloseable,
+    ) : this(SwingHostMessages.forLocale(), onReadBlocked, showDialog)
 
     /** Choices shared by both products' standard clipboard dialogs. */
     public enum class Decision {
@@ -66,20 +80,32 @@ public class SwingClipboardReadPrompt(
     }
 
     private var pending: PendingRequest? = null
-    private var blocked = false
+    private var readsBlocked = false
+    private var writesBlocked = false
     private var closed = false
 
     /** Whether this pane has been blocked or closed. */
     public val isBlocked: Boolean
-        get() {
-            check(SwingUtilities.isEventDispatchThread())
-            return blocked || closed
-        }
+        get() = isBlocked(forWrite = false)
+
+    /** Whether clipboard writes from this pane have been blocked or the pane has closed. */
+    public val isWriteBlocked: Boolean
+        get() = isBlocked(forWrite = true)
+
+    internal fun isBlocked(forWrite: Boolean): Boolean {
+        check(SwingUtilities.isEventDispatchThread())
+        return closed || if (forWrite) writesBlocked else readsBlocked
+    }
 
     /** Suspends for one decision; concurrent requests cannot replace the current dialog. */
-    public suspend fun request(message: String): Boolean {
+    public suspend fun request(message: String): Boolean = request(message, forWrite = false)
+
+    internal suspend fun request(
+        message: String,
+        forWrite: Boolean,
+    ): Boolean {
         check(SwingUtilities.isEventDispatchThread())
-        if (isBlocked || pending != null) return false
+        if (isBlocked(forWrite) || pending != null) return false
         var request: PendingRequest? = null
         try {
             return suspendCancellableCoroutine { continuation ->
@@ -99,8 +125,18 @@ public class SwingClipboardReadPrompt(
                         check(SwingUtilities.isEventDispatchThread())
                         if (pending === current && continuation.isActive) {
                             val decision = Decision.entries.getOrNull(option ?: -1) ?: Decision.DENY
-                            if (decision == Decision.BLOCK) blocked = true
-                            decide(current, decision == Decision.ALLOW_ONCE)
+                            try {
+                                if (decision == Decision.BLOCK) {
+                                    if (forWrite) {
+                                        writesBlocked = true
+                                    } else {
+                                        readsBlocked = true
+                                        onReadBlocked()
+                                    }
+                                }
+                            } finally {
+                                decide(current, decision == Decision.ALLOW_ONCE)
+                            }
                         }
                     }
                 // Presenters may decide or dispose the pane before returning their handle.

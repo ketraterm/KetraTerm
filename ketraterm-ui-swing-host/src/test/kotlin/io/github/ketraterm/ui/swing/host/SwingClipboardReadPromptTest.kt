@@ -20,8 +20,36 @@ import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.test.StandardTestDispatcher
 import javax.swing.SwingUtilities
 import kotlin.test.*
+import kotlin.time.Duration.Companion.milliseconds
 
 class SwingClipboardReadPromptTest {
+    @Test
+    fun `blocking one clipboard operation preserves consent for the other`() =
+        runBlocking {
+            withContext(Dispatchers.Swing) {
+                for (blockedWrite in listOf(false, true)) {
+                    var decision = SwingClipboardReadPrompt.Decision.BLOCK
+                    var presentations = 0
+                    var readRevocations = 0
+                    SwingClipboardReadPrompt(onReadBlocked = { readRevocations++ }) { _, decide ->
+                        presentations++
+                        decide(decision.ordinal)
+                        AutoCloseable {}
+                    }.use { prompt ->
+                        assertFalse(prompt.request("Block", forWrite = blockedWrite))
+                        assertTrue(prompt.isBlocked(blockedWrite))
+                        assertFalse(prompt.isBlocked(!blockedWrite))
+                        assertEquals(blockedWrite, prompt.isWriteBlocked)
+                        assertEquals(if (blockedWrite) 0 else 1, readRevocations)
+                        decision = SwingClipboardReadPrompt.Decision.ALLOW_ONCE
+                        assertFalse(prompt.request("Already blocked", forWrite = blockedWrite))
+                        assertTrue(prompt.request("Allow other operation", forWrite = !blockedWrite))
+                        assertEquals(2, presentations)
+                    }
+                }
+            }
+        }
+
     @Test
     fun `synchronous decisions and reentrant closure dispose the returned handle once`() =
         runBlocking {
@@ -191,7 +219,7 @@ class SwingClipboardReadPromptTest {
                                 withContext(Dispatchers.Default) { pending.cancel() }
                             }
                     }
-                withTimeout(10_000) {
+                withTimeout(10_000.milliseconds) {
                     disposed.await()
                     request.join()
                 }

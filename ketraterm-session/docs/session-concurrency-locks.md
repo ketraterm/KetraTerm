@@ -534,6 +534,31 @@ Callbacks may run on workers and must be thread-safe, prompt, and non-reentrant.
 Provider exceptions become content-free failure outcomes without logging their
 messages. An admission audit does not prove provider execution or written output.
 
+## MIME clipboard lifetime
+
+OSC 5522 accumulates one bounded write per session. A complete transfer enters
+native access through the same admission path as a MIME read. The session keeps
+the operation slot until the provider returns and the ordered reply retires.
+The host owns consent and platform access. It can publish all MIME
+representations as one clipboard update.
+
+The outbound lock serializes transfer admission, policy revocation, and reply
+commitment. Provider work and reply encoding run on the I/O dispatcher.
+One data reply reserves the shared owned-reply slot. Small status frames have
+a separate bounded reservation and use the same writer ordering. Data and paste
+offers start only while their policy and deadline hold. At expiry the session
+cancels the provider and queues a failure status when replies are allowed.
+An admitted completion status can wait for the writer. Once a reply starts,
+the writer finishes its framing unless the connector closes.
+
+A Kitty paste gesture submits a snapshot request through the same admission path.
+Its offer uses a separate bounded writer slot so the client can request data
+while the offer is leaving the writer. On commitment, the snapshot and one-time
+password move to the session grant under the outbound lock. One authenticated
+read takes ownership of that snapshot without any further native access.
+Expiry, replacement, mode reset, binding disposal, policy or host consent
+revocation, and session close erase retained snapshot bytes. See [MIME clipboard limits](../../docs/reference/protocol.md#kitty-mime-clipboard).
+
 ## Tests
 
 Use testkit connectors with controlled schedulers for ordering and lifetime tests.

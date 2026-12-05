@@ -47,6 +47,8 @@ internal class OutboundWriter(
     private var pendingBulkUnits = 0L
     private var pendingBulkOperations = 0
     private var pendingReply = false
+    private var pendingStatusReplies = 0
+    private var pendingClipboardOffer = false
     private var writing = false
 
     /** Returns the number of admitted bytes, never waiting for transport I/O. */
@@ -108,22 +110,37 @@ internal class OutboundWriter(
     fun isIdle(): Boolean = synchronized(lock) { !writing && size == 0 && pendingWrites.isEmpty() }
 
     /**
-     * Reserves the sole owned reply slot, separately from ordinary/bulk input.
+     * Reserves a bounded reply slot separately from ordinary/bulk input.
+     * A clipboard offer has its own slot so its immediate follow-up can reserve the data slot.
      * [release] runs exactly once, after writing or discard, under [lock].
      * [write] owns eligibility checks and runs outside the monitor.
      */
     fun submitReply(
         byteCount: Int,
         onlyIfIdle: Boolean = false,
+        lane: ReplyLane = ReplyLane.DATA,
         write: () -> Unit,
         release: () -> Unit,
     ): Boolean {
-        require(byteCount in 0..MAX_REPLY_BYTES)
+        require(byteCount in 0..lane.maxBytes)
         synchronized(lock) {
-            if (closed || pendingReply) return false
+            if (closed) return false
             if (onlyIfIdle && (writing || size != 0 || pendingWrites.isNotEmpty())) return false
-            pendingWrites.addLast(ReplyWrite(producedBytes, write, release))
-            pendingReply = true
+            when (lane) {
+                ReplyLane.DATA -> {
+                    if (pendingReply) return false
+                    pendingReply = true
+                }
+                ReplyLane.STATUS -> {
+                    if (pendingStatusReplies == MAX_STATUS_REPLIES) return false
+                    pendingStatusReplies++
+                }
+                ReplyLane.CLIPBOARD_OFFER -> {
+                    if (pendingClipboardOffer) return false
+                    pendingClipboardOffer = true
+                }
+            }
+            pendingWrites.addLast(ReplyWrite(producedBytes, lane, write, release))
         }
         ready.trySend(Unit)
         return true
@@ -216,7 +233,13 @@ internal class OutboundWriter(
                                 pendingBulkOperations--
                             }
                         is ReplyWrite -> {
-                            pendingReply = false
+                            if (!closed) {
+                                when (operation.lane) {
+                                    ReplyLane.DATA -> pendingReply = false
+                                    ReplyLane.STATUS -> pendingStatusReplies--
+                                    ReplyLane.CLIPBOARD_OFFER -> pendingClipboardOffer = false
+                                }
+                            }
                             operation.release()
                         }
                     }
@@ -237,6 +260,8 @@ internal class OutboundWriter(
             }
             pendingWrites.clear()
             pendingReply = false
+            pendingStatusReplies = 0
+            pendingClipboardOffer = false
             pendingBulkUnits = 0
             pendingBulkOperations = 0
         }
@@ -256,6 +281,7 @@ internal class OutboundWriter(
 
     private class ReplyWrite(
         position: Long,
+        val lane: ReplyLane,
         write: () -> Unit,
         val release: () -> Unit,
     ) : PendingWrite(position, write)
@@ -279,9 +305,18 @@ internal class OutboundWriter(
         bytes.fill(0, 0, count - first)
     }
 
+    enum class ReplyLane(
+        val maxBytes: Int,
+    ) {
+        DATA(MAX_REPLY_BYTES),
+        STATUS(256),
+        CLIPBOARD_OFFER(24 * 1024),
+    }
+
     companion object {
         const val MAX_QUEUED_BYTES = 8 * 1024 * 1024
         const val MAX_REPLY_BYTES = 8 * 1024 * 1024
+        private const val MAX_STATUS_REPLIES = 16
         const val MAX_BULK_UNITS = 16 * 1024 * 1024
         const val MAX_BULK_OPERATIONS = 16
         private val EMPTY_BYTES = ByteArray(0)

@@ -17,10 +17,7 @@ package io.github.ketraterm.parser.ansi.osc
 
 import io.github.ketraterm.parser.ansi.ControlStringPolicy
 import io.github.ketraterm.parser.api.TerminalCustomOscHandler
-import io.github.ketraterm.parser.spi.TerminalCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgramResumeCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgramStatusCommandSink
-import io.github.ketraterm.parser.spi.TerminalProgressCommandSink
+import io.github.ketraterm.parser.spi.*
 import io.github.ketraterm.parser.utf8.Utf8DecodeResult
 import io.github.ketraterm.parser.utf8.Utf8Decoder
 import io.github.ketraterm.protocol.*
@@ -54,10 +51,20 @@ internal class OscDispatcher {
         val command = ControlStringPolicy.oscCommand(payload, commandEnd)
         if (separator < 0 && command != 104 && command !in 110..112 && command != 30001 && command != 30101) return
         val dataStart = if (separator >= 0) separator + 1 else length
+        if (command == TerminalKittyClipboardPacket.COMMAND) {
+            (sink as? TerminalKittyClipboardCommandSink)?.let {
+                KittyClipboardDispatcher.dispatch(it, payload, dataStart, length, overflowed)
+            }
+            return
+        }
+        val isITerm2Copy =
+            command == ControlStringPolicy.ITERM2_COMMAND && ControlStringPolicy.matchesITerm2CopyKey(payload, dataStart, length)
+        val customLimit = if (customOscHandler != null) customOscPayloadLimitBytes else 0
         val limit =
-            when (command) {
-                52 -> payloadLimit
-                else -> ControlStringPolicy.oscLimit(command, if (customOscHandler != null) customOscPayloadLimitBytes else 0)
+            when {
+                command == 52 || isITerm2Copy -> payloadLimit
+                command == ControlStringPolicy.ITERM2_COMMAND -> customLimit
+                else -> ControlStringPolicy.oscLimit(command, customLimit)
             }
         if (limit == 0) return
         if (overflowed || length > limit) {
@@ -112,6 +119,21 @@ internal class OscDispatcher {
                 }
             }
             52 -> dispatchClipboard(sink, payload, length, commandEnd + 1)
+            ControlStringPolicy.ITERM2_COMMAND -> {
+                if (!isITerm2Copy) {
+                    customOscHandler?.handle(command, payload, dataStart, length - dataStart)
+                    return
+                }
+                val colon = dataStart + ControlStringPolicy.ITERM2_COPY_KEY.length
+                if (colon >= length || payload[colon].toInt() != ':'.code) return
+                val encodedStart = colon + 1
+                // This envelope writes to the general clipboard. OSC 52's read marker has no meaning here.
+                if (length - encodedStart == 1 && payload[encodedStart].toInt() == '?'.code) return
+                for (index in encodedStart until length) {
+                    if (payload[index] < 0) return
+                }
+                sink.requestClipboard(selection = "c", encodedData = decodePayload(payload, encodedStart, length))
+            }
             21 -> kittyColors.dispatch(sink, payload, dataStart, length)
             22 -> dispatchPointerShape(sink, payload, dataStart, length)
             7 -> sink.setCurrentWorkingDirectoryUri(decodePayload(payload, commandEnd + 1, length))

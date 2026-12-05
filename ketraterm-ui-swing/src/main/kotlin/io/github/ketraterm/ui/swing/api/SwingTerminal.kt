@@ -426,6 +426,7 @@ public class SwingTerminal
         private val textExtractionMutex = Mutex()
         private var copyJob: Job? = null
         private var pasteJob: Job? = null
+        private var clipboardPasteScope: TerminalSession.ClipboardPasteScope? = null
         private var hyperlinkJob: Job? = null
         private var bindingJob: Job? = null
         private var suggestionScope: CoroutineScope? = null
@@ -2044,6 +2045,7 @@ public class SwingTerminal
             }
             popupCompletionCommand = null
             automaticSuggestionsSuppressed = false
+            closeClipboardPasteScope()
             bindingIdentity.set(false)
             bindingIdentity = binding
             cleanupSwingResources(
@@ -2163,6 +2165,7 @@ public class SwingTerminal
         private fun unbindOnEdt() =
             selectionController.deferChanges {
                 popupCompletionCommand = null
+                closeClipboardPasteScope()
                 bindingIdentity.set(false)
                 val unbound = AtomicBoolean(false)
                 bindingIdentity = unbound
@@ -3740,19 +3743,20 @@ public class SwingTerminal
         /**
          * Pastes text from the host clipboard into the active terminal session.
          *
-         * Call on the EDT. The clipboard's suspend operation starts there; the system service
-         * performs native access on a worker. A pending read rejects additional paste requests.
+         * Call on the EDT. A negotiated Kitty paste event uses the session's MIME clipboard provider.
+         * Otherwise the text clipboard operation starts on the EDT and native access runs on a worker.
+         * A pending text read rejects additional text paste requests.
          * Unbound and closed sessions do not read the clipboard. Unbind/dispose cancels pending
          * work, and a closed or replaced binding never receives the result. Failures are logged.
          *
-         * @return `true` when an asynchronous paste request was accepted, not when input was delivered.
-         *   Empty/unavailable text and denied paste consent produce no input after acceptance.
+         * @return `true` when the action was accepted. Empty or unavailable text and denied consent can leave it without output.
          */
         public fun pasteClipboardText(): Boolean = pasteFromClipboardOnEdt(SwingPasteSource.CLIPBOARD)
 
         private fun pasteFromClipboardOnEdt(source: SwingPasteSource): Boolean {
             if (!SwingUtilities.isEventDispatchThread() || disposed) return false
             val boundSession = session?.takeUnless { it.isClosed } ?: return false
+            if (requestClipboardPaste(boundSession, source)) return true
             val identity = bindingIdentity
             // Repeated paste gestures do not build an unbounded queue behind a blocked native read.
             if (pasteJob?.isActive == true) return false
@@ -3775,6 +3779,20 @@ public class SwingTerminal
             return true
         }
 
+        private fun requestClipboardPaste(
+            session: TerminalSession,
+            source: SwingPasteSource,
+        ): Boolean {
+            val scope = clipboardPasteScope ?: session.createClipboardPasteScope().also { clipboardPasteScope = it }
+            return scope.requestPaste(primary = source == SwingPasteSource.PRIMARY_SELECTION)
+        }
+
+        private fun closeClipboardPasteScope() {
+            val scope = clipboardPasteScope
+            clipboardPasteScope = null
+            scope?.close()
+        }
+
         private fun handleMiddleClickPasteOnEdt(event: MouseEvent) {
             if (!SwingUtilities.isEventDispatchThread() || disposed) return
             val handler = hostServices.middleClickPasteHandler
@@ -3783,7 +3801,8 @@ public class SwingTerminal
                 pasteFromClipboardOnEdt(source)
                 return
             }
-            if (session?.isClosed != false) return
+            val boundSession = session?.takeUnless { it.isClosed } ?: return
+            if (requestClipboardPaste(boundSession, source)) return
             val identity = bindingIdentity
             val request =
                 SwingTerminalMiddleClickPasteRequest(this, source, event.x, event.y, event.isShiftDown) { text ->

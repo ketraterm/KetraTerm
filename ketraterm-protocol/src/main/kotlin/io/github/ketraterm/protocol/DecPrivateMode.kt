@@ -122,4 +122,7 @@ public object DecPrivateMode {
 
     /** In-band text-area resize reporting, DECSET/DECRST `?2048`. */
     public const val IN_BAND_RESIZE_REPORTING: Int = 2048
+
+    /** Report explicit user paste gestures with Kitty OSC 5522. */
+    public const val KITTY_PASTE_EVENTS: Int = 5522
 }

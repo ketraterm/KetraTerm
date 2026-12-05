@@ -70,7 +70,8 @@ defines event and encoding behavior.
 | --- | --- |
 | Titles | Window/icon titles and title stack operations. |
 | Shell metadata | OSC 7 directories and OSC 133 prompt/command markers; see [shell support](shells.md). |
-| Clipboard | Selection-aware OSC 52 host callbacks. Built-in desktop providers write to the clipboard and read from the clipboard or available primary selection. |
+| Clipboard | Selection-aware OSC 52 host callbacks and iTerm2 OSC 1337 Copy for general clipboard text writes. Built-in desktop providers write to the clipboard and read from the clipboard or available primary selection. |
+| MIME clipboard | Kitty OSC 5522 reads, type listing and multipart writes with MIME aliases. Kitty mode 5522 reports explicit Paste actions and grants one read of the offered snapshot. Embedded hosts supply a clipboard provider. Standalone uses the native clipboard and available primary selection. [Protocol and limits](../reference/protocol.md#kitty-mime-clipboard). |
 | Notifications | OSC 9 and OSC 777, including optional severity; [protocol](../reference/notifications.md). |
 | Progress reports | OSC 9;4 normal, error, indeterminate, warning and hidden states, with retained session observation; [contract](../reference/protocol.md#progress-reporting). |
 | Program status | OSC 7501 capability discovery and bounded per-session records for idle, working, blocked, done, and error states. [Protocol and lifetime](../reference/protocol.md#program-status). |

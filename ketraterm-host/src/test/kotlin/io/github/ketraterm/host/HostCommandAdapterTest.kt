@@ -3325,6 +3325,45 @@ class HostCommandAdapterTest {
     @DisplayName("clipboard policy")
     inner class ClipboardPolicy {
         @Test
+        fun `OSC 1337 Copy uses the general clipboard write policy and never asks to read`() {
+            val f = Fixture()
+            f.acceptAscii("\u001B]1337;Copy=:SGVsbG8=\u0007")
+            val promptPolicy = TerminalClipboardPolicy(writePermission = TerminalClipboardPermission.PROMPT, maxDecodedBytes = 5)
+            f.sink.setHostPolicy(f.hostPolicy.copy(clipboardPolicy = promptPolicy))
+            f.acceptAscii("\u001B]1337;Copy=:SGVsbG8=\u001B\\")
+            f.sink.setHostPolicy(
+                f.hostPolicy.copy(clipboardPolicy = promptPolicy.copy(writePermission = TerminalClipboardPermission.ALLOW)),
+            )
+            f.acceptAscii("\u001B]1337;Copy=:SGVsbG8=\u0007")
+            f.acceptAscii("\u001B]1337;Copy=:SGVsbG8h\u0007")
+            f.acceptAscii("\u001B]1337;Copy=:wyg=\u0007")
+            f.acceptAscii("\u001B]1337;Copy=:?\u0007")
+            f.acceptAscii("\u001B]1337;Copy=:\u0007")
+
+            assertEquals(
+                listOf(
+                    TerminalClipboardDecision.DENIED_BY_POLICY,
+                    TerminalClipboardDecision.PROMPT_REQUIRED,
+                    TerminalClipboardDecision.ALLOWED_BY_POLICY,
+                    TerminalClipboardDecision.DENIED_PAYLOAD_TOO_LARGE,
+                    TerminalClipboardDecision.DENIED_MALFORMED_PAYLOAD,
+                    TerminalClipboardDecision.ALLOWED_BY_POLICY,
+                ),
+                f.events.clipboardAudits.map { it.decision },
+            )
+            assertTrue(f.events.clipboardAudits.all { it.operation == TerminalClipboardOperation.WRITE && it.selection == "c" })
+            assertEquals(
+                "Hello",
+                f.events.clipboardPrompts
+                    .single()
+                    .text,
+            )
+            assertEquals(listOf("Hello", ""), f.events.clipboardWrites.map { it.text })
+            assertTrue(f.events.clipboardReads.isEmpty())
+            assertEquals("", f.drainResponses())
+        }
+
+        @Test
         fun `OSC 52 clipboard writes are denied by default and audited without payload content`() {
             val f = Fixture()
 

@@ -17,6 +17,7 @@ package io.github.ketraterm.parser
 
 import io.github.ketraterm.parser.ansi.ControlStringPolicy
 import io.github.ketraterm.parser.ansi.RecordingTerminalCommandSink
+import io.github.ketraterm.parser.api.TerminalParsers
 import io.github.ketraterm.parser.fixture.TerminalParserFixture
 import io.github.ketraterm.parser.impl.TerminalParser
 import io.github.ketraterm.parser.runtime.ParserState
@@ -25,6 +26,74 @@ import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Test
 
 class OscClipboardPayloadTest {
+    @Test
+    fun `iTerm2 Copy writes only after either terminator and survives every split`() {
+        val body = "YWFh".repeat(16)
+        for (terminator in listOf("\u0007", "\u001B\\")) {
+            val bytes = "\u001B]1337;Copy=:$body$terminator\u001B]2;ok\u0007".encodeToByteArray()
+            for (split in 0..bytes.size) {
+                var budgetSamples = 0
+                val f =
+                    TerminalParserFixture(state = ParserState(maxPayload = 16), clipboardWriteLimitBytes = {
+                        budgetSamples++
+                        48
+                    })
+                val initial = f.state.payloadBuffer
+                f.parser.accept(bytes, 0, split)
+                if (split < bytes.size - "\u001B]2;ok\u0007".length) assertTrue(f.sink.events.isEmpty(), "split=$split")
+                f.parser.accept(bytes, split, bytes.size - split)
+                assertEquals(listOf("requestClipboard:c:$body", "setWindowTitle:ok"), f.sink.events, "split=$split")
+                assertEquals(1, budgetSamples)
+                assertSame(initial, f.state.payloadBuffer)
+            }
+        }
+    }
+
+    @Test
+    fun `iTerm2 Copy ignores query syntax unknown commands corrupt controls and cancelled writes`() {
+        var budgetSamples = 0
+        val f =
+            TerminalParserFixture(clipboardWriteLimitBytes = {
+                budgetSamples++
+                6144
+            })
+        val initial = f.state.payloadBuffer
+        for (osc in listOf("1337;Copy=:?", "1337;Copy=YQ==", "1337;CopyToClipboard=", "1337;EndCopy", "1337;Other=Copy=:YQ==")) {
+            f.acceptAscii("\u001B]$osc\u0007")
+        }
+        for (osc in listOf("13\u000037;Copy=:YQ==", "1337;Cop\u0000y=:YQ==", "1337;Copy=:\u0000YQ==")) {
+            f.acceptAscii("\u001B]$osc\u0007")
+        }
+        assertEquals(0, budgetSamples)
+        val body = "YWFh".repeat(2048)
+        for (suffix in listOf("\u0018", "\u001A", "A\u0007")) {
+            f.acceptAscii("\u001B]1337;Copy=:$body$suffix")
+            assertSame(initial, f.state.payloadBuffer)
+        }
+        f.acceptAscii("\u001B]1337;Copy=:$body")
+        f.parser.endOfInput()
+        f.acceptAscii("\u001B]1337;Copy=:\u0007\u001B]2;ok\u0007")
+        assertEquals(4, budgetSamples)
+        assertEquals(listOf("requestClipboard:c:", "setWindowTitle:ok"), f.sink.events)
+    }
+
+    @Test
+    fun `iTerm2 Copy preserves the custom OSC route for other 1337 subcommands`() {
+        val sink = RecordingTerminalCommandSink()
+        val custom = mutableListOf<String>()
+        val parser =
+            TerminalParsers.create(sink, { 0 }, 8192) { command, payload, offset, length ->
+                custom += "$command:${payload.decodeToString(offset, offset + length)}"
+            }
+        val title = "A".repeat(5000)
+        val valid = "\u001B]1337;SetBadgeFormat=$title\u0007\u001B]1337;Copy=:YQ==\u0007"
+        val rejected = "\u001B]1337;Copy=\u0007\u001B]1337;Copy=YQ==\u0007\u001B]1337;Cop\u0000y=:YQ==\u0007"
+        parser.accept((valid + rejected).encodeToByteArray())
+
+        assertEquals(listOf("1337:SetBadgeFormat=$title"), custom)
+        assertEquals(listOf("requestClipboard:c:YQ=="), sink.events)
+    }
+
     @Test
     fun `larger writes grow only on demand and release storage at both terminators`() {
         for (terminator in listOf("\u0007", "\u001B\\")) {

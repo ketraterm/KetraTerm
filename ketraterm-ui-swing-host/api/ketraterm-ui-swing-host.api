@@ -7,6 +7,8 @@ public final class io/github/ketraterm/ui/swing/host/SessionShellCompletionProvi
 public final class io/github/ketraterm/ui/swing/host/SwingClipboardPrompts {
 	public static final field INSTANCE Lio/github/ketraterm/ui/swing/host/SwingClipboardPrompts;
 	public static final field TITLE Ljava/lang/String;
+	public final fun mimeQuestion (Ljava/lang/String;Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lio/github/ketraterm/ui/swing/host/SwingHostMessages;)Ljava/lang/String;
+	public static synthetic fun mimeQuestion$default (Lio/github/ketraterm/ui/swing/host/SwingClipboardPrompts;Ljava/lang/String;Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lio/github/ketraterm/ui/swing/host/SwingHostMessages;ILjava/lang/Object;)Ljava/lang/String;
 	public final fun readQuestion (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
 	public final fun readQuestion (Ljava/lang/String;Ljava/lang/String;Lio/github/ketraterm/ui/swing/host/SwingHostMessages;)Ljava/lang/String;
 	public static synthetic fun readQuestion$default (Lio/github/ketraterm/ui/swing/host/SwingClipboardPrompts;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
@@ -22,11 +24,14 @@ public final class io/github/ketraterm/ui/swing/host/SwingClipboardPrompts {
 }
 
 public final class io/github/ketraterm/ui/swing/host/SwingClipboardReadPrompt : java/lang/AutoCloseable {
+	public fun <init> (Lio/github/ketraterm/ui/swing/host/SwingHostMessages;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)V
 	public fun <init> (Lio/github/ketraterm/ui/swing/host/SwingHostMessages;Lkotlin/jvm/functions/Function2;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;)V
 	public fun <init> (Lkotlin/jvm/functions/Function2;)V
 	public fun close ()V
 	public final fun dismiss ()Z
 	public final fun isBlocked ()Z
+	public final fun isWriteBlocked ()Z
 	public final fun request (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
@@ -44,6 +49,7 @@ public final class io/github/ketraterm/ui/swing/host/SwingClipboardReader {
 	public fun <init> ()V
 	public fun <init> (Lkotlinx/coroutines/CoroutineDispatcher;)V
 	public synthetic fun <init> (Lkotlinx/coroutines/CoroutineDispatcher;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun accessMime (Lio/github/ketraterm/host/TerminalMimeClipboardRequest;Lio/github/ketraterm/ui/swing/host/SwingClipboardReadPrompt;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun read (Lio/github/ketraterm/host/TerminalClipboardReadRequest;Lio/github/ketraterm/ui/swing/host/SwingClipboardReadPrompt;Ljava/lang/String;Lio/github/ketraterm/ui/swing/settings/TerminalClipboardHandler;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 

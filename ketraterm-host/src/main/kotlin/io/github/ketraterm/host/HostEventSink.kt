@@ -16,10 +16,7 @@
 package io.github.ketraterm.host
 
 import io.github.ketraterm.parser.api.TerminalProgramResumeCapture
-import io.github.ketraterm.protocol.NotificationLevel
-import io.github.ketraterm.protocol.ShellIntegrationEvent
-import io.github.ketraterm.protocol.TerminalProgramStatusUpdate
-import io.github.ketraterm.protocol.TerminalProgressState
+import io.github.ketraterm.protocol.*
 import io.github.ketraterm.render.api.TerminalColorPalette
 
 /**
@@ -237,6 +234,22 @@ public interface HostEventSink {
      * This synchronous callback must not access the clipboard or wait for consent.
      */
     public fun terminalClipboardReadRequested(request: TerminalClipboardReadRequest): Unit = Unit
+
+    /** Routes one OSC 5522 packet to the session. No platform access is performed in this callback. */
+    public fun terminalKittyClipboardPacket(packet: TerminalKittyClipboardPacket): Unit = Unit
+
+    /** Revokes pending or offered Kitty paste authorization when its mode is reset. */
+    public fun discardKittyPasteAuthorization(): Unit = Unit
+
+    /** Releases a partial Kitty clipboard write after cancellation or terminal reset. */
+    public fun discardKittyClipboardUpload(): Unit = Unit
+
+    /**
+     * Executes an admitted MIME clipboard operation on a session worker. Hosts own consent and
+     * native access. Honor cancellation and keep requests scoped to the originating session.
+     */
+    public suspend fun accessMimeClipboard(request: TerminalMimeClipboardRequest): TerminalMimeClipboardResult =
+        TerminalMimeClipboardResult.Unavailable
 
     /**
      * Content-free execution audit. Unlike parser metadata, this callback can

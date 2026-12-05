@@ -102,9 +102,9 @@ never fall through. Configure the custom OSC size limit through the factory.
 
 For session integration, use `TerminalOutputParserFactory` to preserve the
 session's assembled sink and live clipboard collection budget. That budget bounds
-OSC 52 collection; it does not grant permission to modify the clipboard. Custom
-handlers running under a session must not wait for UI work or call mutating
-session APIs.
+eligible OSC 52 and OSC 1337 Copy write collection. Clipboard permission belongs
+to the host. Custom handlers running under a session must return promptly and
+leave session mutation to the caller.
 
 ## Sub-Documentation
 

@@ -1024,14 +1024,14 @@ public interface TerminalCommandSink {
     public fun endHyperlink()
 
     /**
-     * Reports an OSC 52 terminal clipboard request.
+     * Reports an OSC 52 clipboard request or an OSC 1337 Copy write.
      *
      * The parser only recognizes the sequence shape and passes bounded payload
      * fields through. Hosts own permission prompts, local-vs-remote policy,
      * payload decoding, clipboard writes, query responses, and audit behavior.
      *
      * @param selection clipboard selection designator such as `c`, `p`, or
-     * multiple xterm selection letters.
+     * multiple xterm selection letters. OSC 1337 Copy always supplies `c`.
      * @param encodedData base64 clipboard payload, `?` for read/query requests,
      * or an empty payload for clear/write-style requests.
      */

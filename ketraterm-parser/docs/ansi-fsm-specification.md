@@ -70,8 +70,9 @@ a structural operation.
 ## 4. Parser Recovery and Security Safeguards
 
 OSC ends with BEL or `ESC \`; DCS and APC end with `ESC \`. CAN/SUB cancel collected
-strings without dispatch. Ordinary C0 controls are ignored in OSC; in a DCS
-body they are retained as payload rather than executed. DEL is ignored in OSC/DCS.
+strings without dispatch. Ordinary OSC commands ignore C0 controls and DEL.
+OSC 1337 Copy rejects them. In a DCS body C0 controls are retained as payload,
+and DEL is ignored.
 Graphics APC rejects ordinary C0 and DEL as invalid header or Base64 data. String
 escape states handle a split `ESC \` without confusing it with a standalone ESC
 command.
@@ -87,7 +88,7 @@ ignored by that string's rules:
 | OSC dynamic colors `10`, `11`, `12` | 256 bytes |
 | DCS `$q` | 64 bytes |
 | Custom OSC | 4096 bytes by default, independently configurable |
-| Eligible OSC 52 writes | Ordinary bound or a larger checked limit from the host's decoded-byte budget |
+| Eligible OSC 52 and OSC 1337 Copy writes | Ordinary bound or a larger checked limit from the host's decoded-byte budget |
 
 Unsupported families stop collecting their bodies after identification. Overflow
 stops further storage and rejects the completed command; OSC 8 also ends an

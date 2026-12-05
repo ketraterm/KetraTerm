@@ -23,6 +23,7 @@ import io.github.ketraterm.input.event.TerminalKey
 import io.github.ketraterm.input.event.TerminalKeyEvent
 import io.github.ketraterm.input.event.TerminalPasteEvent
 import io.github.ketraterm.protocol.TerminalCapabilityIdentity
+import io.github.ketraterm.protocol.TerminalHostModeCapability
 import io.github.ketraterm.render.api.TerminalRenderCellFlags
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.session.*
@@ -416,7 +417,8 @@ class PtySessionTest {
                     error("must not launch")
                 }
             }
-        for (invalid in listOf(-1, 8)) {
+        val unknownCapability = Integer.highestOneBit(TerminalHostModeCapability.ALL) shl 1
+        for (invalid in listOf(-1, unknownCapability)) {
             assertThrows(IllegalArgumentException::class.java) {
                 startSession(
                     options =
@@ -433,8 +435,9 @@ class PtySessionTest {
 
     @Test
     fun modeReportCapabilitiesReachPtyResponses() {
-        for (capabilities in listOf(0, io.github.ketraterm.protocol.TerminalHostModeCapability.POP_ON_BELL)) {
-            val process = FakePtyProcess.running(inputBytes = "\u001B[?1043h\u001B[?1043\$p".ascii())
+        val bellAndPaste = TerminalHostModeCapability.POP_ON_BELL or TerminalHostModeCapability.KITTY_PASTE_EVENTS
+        for (capabilities in listOf(0, bellAndPaste)) {
+            val process = FakePtyProcess.running(inputBytes = "\u001B[?1043;5522h\u001B[?1043\$p\u001B[?5522\$p".ascii())
 
             startSession(
                 options =
@@ -447,7 +450,8 @@ class PtySessionTest {
                 processFactory = FixedProcessFactory(process),
             )
             process.awaitWrite()
-            assertEquals(if (capabilities == 0) "\u001B[?1043;0\$y" else "\u001B[?1043;1\$y", process.outputText())
+            val status = if (capabilities == 0) 0 else 1
+            assertEquals("\u001B[?1043;$status\$y\u001B[?5522;$status\$y", process.outputText())
         }
     }
 

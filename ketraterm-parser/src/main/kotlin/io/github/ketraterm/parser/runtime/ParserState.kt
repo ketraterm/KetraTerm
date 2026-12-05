@@ -164,6 +164,7 @@ internal class ParserState(
     var payloadLimit: Int = minOf(maxPayload, ControlStringPolicy.MAX_PAYLOAD_BYTES)
     var payloadHeaderComplete: Boolean = false
     var oscHeaderContainsIgnoredByte: Boolean = false
+    var oscBodyStart: Int = 0
     var clipboardDataStart: Int = -1
 
     // -------------------------------------------------------------------------
@@ -189,6 +190,7 @@ internal class ParserState(
         payloadLimit = minOf(payloadBuffer.size, ControlStringPolicy.MAX_PAYLOAD_BYTES)
         payloadHeaderComplete = false
         oscHeaderContainsIgnoredByte = false
+        oscBodyStart = 0
         clipboardDataStart = -1
     }
 

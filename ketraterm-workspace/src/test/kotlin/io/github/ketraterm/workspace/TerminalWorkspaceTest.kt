@@ -277,7 +277,8 @@ class TerminalWorkspaceTest {
     fun `workspace options reject reserved mode capability bit at every construction boundary`() = assertInvalidModeCapabilities(1)
 
     @Test
-    fun `workspace options reject unknown mode capability bit at every construction boundary`() = assertInvalidModeCapabilities(8)
+    fun `workspace options reject unknown mode capability bit at every construction boundary`() =
+        assertInvalidModeCapabilities(Integer.highestOneBit(TerminalHostModeCapability.ALL) shl 1)
 
     @Test
     fun `workspace options reject sign mode capability bit at every construction boundary`() = assertInvalidModeCapabilities(Int.MIN_VALUE)
@@ -310,12 +311,8 @@ class TerminalWorkspaceTest {
     @Test
     fun `workspace options retain every valid mode capability subset through construction and updates`() {
         val defaults = TerminalWorkspaceOpenOptions()
-        for (capabilities in listOf(
-            0,
-            TerminalHostModeCapability.URGENT_BELL,
-            TerminalHostModeCapability.POP_ON_BELL,
-            TerminalHostModeCapability.ALL,
-        )) {
+        for (capabilities in 0..TerminalHostModeCapability.ALL) {
+            if (capabilities and TerminalHostModeCapability.ALL.inv() != 0) continue
             val created = TerminalWorkspaceOpenOptions.create { it.modeReportCapabilities = capabilities }
             val copied = defaults.copy { it.modeReportCapabilities = capabilities }
             val draft = defaults.toBuilder()

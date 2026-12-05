@@ -134,6 +134,7 @@ public final class io/github/ketraterm/session/TerminalSession : io/github/ketra
 	public static final fun create (Lio/github/ketraterm/core/api/TerminalRenderBuffer;Lio/github/ketraterm/transport/TerminalConnector;Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/HostPolicy;Lio/github/ketraterm/input/policy/TerminalInputPolicy;ILkotlinx/coroutines/CoroutineDispatcher;Lio/github/ketraterm/session/TerminalStartupCommand;Lkotlinx/coroutines/CoroutineDispatcher;ILio/github/ketraterm/session/TerminalClipboardReader;Lkotlin/time/TimeSource;Lio/github/ketraterm/session/TerminalShellIntegrationFactory;Lio/github/ketraterm/input/api/TerminalInputEncoderFactory;)Lio/github/ketraterm/session/TerminalSession;
 	public static final fun create (Lio/github/ketraterm/core/api/TerminalRenderBuffer;Lio/github/ketraterm/transport/TerminalConnector;Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/HostPolicy;Lio/github/ketraterm/input/policy/TerminalInputPolicy;ILkotlinx/coroutines/CoroutineDispatcher;Lio/github/ketraterm/session/TerminalStartupCommand;Lkotlinx/coroutines/CoroutineDispatcher;ILio/github/ketraterm/session/TerminalClipboardReader;Lkotlin/time/TimeSource;Lio/github/ketraterm/session/TerminalShellIntegrationFactory;Lio/github/ketraterm/input/api/TerminalInputEncoderFactory;Lio/github/ketraterm/parser/api/TerminalOutputParserFactory;)Lio/github/ketraterm/session/TerminalSession;
 	public static final fun create (Lio/github/ketraterm/core/api/TerminalRenderBuffer;Lio/github/ketraterm/transport/TerminalConnector;Lio/github/ketraterm/host/HostEventSink;Lio/github/ketraterm/host/HostPolicy;Lio/github/ketraterm/input/policy/TerminalInputPolicy;ILkotlinx/coroutines/CoroutineDispatcher;Lio/github/ketraterm/session/TerminalStartupCommand;Lkotlinx/coroutines/CoroutineDispatcher;ILio/github/ketraterm/session/TerminalClipboardReader;Lkotlin/time/TimeSource;Lio/github/ketraterm/session/TerminalShellIntegrationFactory;Lio/github/ketraterm/input/api/TerminalInputEncoderFactory;Lio/github/ketraterm/parser/api/TerminalOutputParserFactory;Lkotlinx/coroutines/CoroutineDispatcher;)Lio/github/ketraterm/session/TerminalSession;
+	public final fun createClipboardPasteScope ()Lio/github/ketraterm/session/TerminalSession$ClipboardPasteScope;
 	public final fun currentWorkingDirectoryUri ()Ljava/lang/String;
 	public fun encodeFocus (Lio/github/ketraterm/input/event/TerminalFocusEvent;)V
 	public fun encodeKey (Lio/github/ketraterm/input/event/TerminalKeyEvent;)V
@@ -172,6 +173,8 @@ public final class io/github/ketraterm/session/TerminalSession : io/github/ketra
 	public fun readRenderFrame (Lio/github/ketraterm/render/api/TerminalRenderFrameConsumer;)V
 	public fun readRenderFrameForAbsoluteRange (JJLio/github/ketraterm/render/api/TerminalRenderFrameConsumer;)V
 	public final synthetic fun releasePublishedFrame (Lio/github/ketraterm/render/cache/TerminalRenderCache;)V
+	public final fun requestClipboardPaste (Z)Z
+	public static synthetic fun requestClipboardPaste$default (Lio/github/ketraterm/session/TerminalSession;ZILjava/lang/Object;)Z
 	public final fun requestClose ()V
 	public final fun requestRender (I)V
 	public final fun requestRender (II)V
@@ -181,6 +184,7 @@ public final class io/github/ketraterm/session/TerminalSession : io/github/ketra
 	public static synthetic fun resize$default (Lio/github/ketraterm/session/TerminalSession;IIIILjava/lang/Object;)Lkotlin/Pair;
 	public final fun resizeViewport (III)Lio/github/ketraterm/session/TerminalViewportResizeResult;
 	public static synthetic fun resizeViewport$default (Lio/github/ketraterm/session/TerminalSession;IIIILjava/lang/Object;)Lio/github/ketraterm/session/TerminalViewportResizeResult;
+	public final fun revokeClipboardPasteAuthorization ()V
 	public final fun setCursorShape (Lio/github/ketraterm/render/api/TerminalRenderCursorShape;)V
 	public final fun setHostPolicy (Lio/github/ketraterm/host/HostPolicy;)V
 	public fun setInputPolicy (Lio/github/ketraterm/input/policy/TerminalInputPolicy;)V
@@ -202,6 +206,12 @@ public final class io/github/ketraterm/session/TerminalSession : io/github/ketra
 	public static synthetic fun tryResizeViewport$default (Lio/github/ketraterm/session/TerminalSession;IIIILjava/lang/Object;)Lio/github/ketraterm/session/TerminalViewportResizeResult;
 	public final fun tryUpdateViewportPixels (IIII)Z
 	public final fun withMutationAdmission (Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+}
+
+public final class io/github/ketraterm/session/TerminalSession$ClipboardPasteScope : java/lang/AutoCloseable {
+	public fun close ()V
+	public final fun requestPaste (Z)Z
+	public static synthetic fun requestPaste$default (Lio/github/ketraterm/session/TerminalSession$ClipboardPasteScope;ZILjava/lang/Object;)Z
 }
 
 public final class io/github/ketraterm/session/TerminalSession$Companion {

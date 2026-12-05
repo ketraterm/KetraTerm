@@ -144,6 +144,9 @@ public interface TerminalModeController {
      */
     public fun setBracketedPasteEnabled(enabled: Boolean)
 
+    /** Sets Kitty mode 5522 for hosts that implement user-triggered MIME clipboard paste. */
+    public fun setKittyPasteEventsEnabled(enabled: Boolean): Unit = Unit
+
     /**
      * Enables or disables focus in/out reporting (`CSI ? 1004 h` / `CSI ? 1004 l`).
      *
