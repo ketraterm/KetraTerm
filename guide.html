@@ -12,7 +12,7 @@
   <script type="importmap">{"imports":{"mermaid":"assets/mermaid/mermaid.esm.min.mjs"}}</script>
   <script type="module" src="assets/site.js"></script>
 </head>
-<body data-product="app" data-version="v1.0.2 · Stable release">
+<body data-product="app" data-version="v1.0.3 · Stable release">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="site-identity">
@@ -22,7 +22,7 @@
     <details class="site-navigation" open><summary>Menu</summary><nav aria-label="App navigation"><a   href="gallery.html">Screenshots</a><a aria-current="page"  href="guide.html">Guide</a><a   href="settings.html">Settings</a><a   href="changelog.html">Changelog</a><a  class="nav-primary" href="download.html">Download</a></nav></details>
     <button class="theme-toggle" type="button" aria-label="Switch to light theme">Light</button>
   </header>
-  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse app guides</summary><div><label class="search-label">Find app help<input type="search" data-doc-search placeholder="Search app guides" autocomplete="off" data-index="search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Using KetraTerm</summary><a aria-current="page" href="guide.html">App guide</a><a  href="settings.html">Settings reference</a><a  href="changelog.html">App changelog</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="index.html">KetraTerm</a></li><li><span aria-current="page">App guide</span></li></ol></nav><div class="doc-version"><span>v1.0.2 · Stable release</span></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#shells-and-sessions">Shells and sessions</a><a class="depth-2" href="#commands-and-output">Commands and output</a><a class="depth-3" href="#resume-saved-programs">Resume saved programs</a><a class="depth-2" href="#appearance-and-settings">Appearance and settings</a><a class="depth-2" href="#keyboard-scrolling-and-selection">Keyboard, scrolling, and selection</a><a class="depth-2" href="#companion-commands">Companion commands</a><a class="depth-2" href="#completion">Completion</a><a class="depth-2" href="#terminal-permissions">Terminal permissions</a></nav></details><div class="article-content"><div class="prose"><h1 id="using-ketraterm">Using KetraTerm</h1>
+  <div class="docs-shell"><aside class="sidebar" aria-label="Documentation navigation"><details class="nav-disclosure" open><summary class="mobile-nav-toggle">Browse app guides</summary><div><label class="search-label">Find app help<input type="search" data-doc-search placeholder="Search app guides" autocomplete="off" data-index="search.json"></label><div class="search-results" aria-live="polite"></div><details open><summary>Using KetraTerm</summary><a aria-current="page" href="guide.html">App guide</a><a  href="settings.html">Settings reference</a><a  href="changelog.html">App changelog</a></details></div></details></aside><main id="main" tabindex="-1" class="article article-with-outline"><div class="article-top"><nav class="breadcrumb" aria-label="Breadcrumb"><ol><li><a href="index.html">KetraTerm</a></li><li><span aria-current="page">App guide</span></li></ol></nav><div class="doc-version"><span>v1.0.3 · Stable release</span></div></div><details class="page-outline" open><summary>On this page</summary><nav aria-label="On this page"><a class="depth-2" href="#shells-and-sessions">Shells and sessions</a><a class="depth-2" href="#commands-and-output">Commands and output</a><a class="depth-3" href="#resume-saved-programs">Resume saved programs</a><a class="depth-2" href="#appearance-and-settings">Appearance and settings</a><a class="depth-2" href="#keyboard-scrolling-and-selection">Keyboard, scrolling, and selection</a><a class="depth-2" href="#companion-commands">Companion commands</a><a class="depth-2" href="#completion">Completion</a><a class="depth-2" href="#terminal-permissions">Terminal permissions</a></nav></details><div class="article-content"><div class="prose"><h1 id="using-ketraterm">Using KetraTerm</h1>
 <p>KetraTerm runs your local shells in tabs and split panes. Platform packages
 include JetBrains Runtime 25. The Java-preinstalled archive requires Java 21
 or newer.</p>
@@ -63,7 +63,7 @@ arguments, then select the programs to <strong>Resume</strong> in new tabs. <str
 the entries available from <strong>Resume saved programs</strong> in the new-tab menu.
 <strong>Discard all</strong> removes the saved entries after confirmation. On Windows,
 resume accepts native <code>.exe</code> targets.
-The <a href="https://github.com/ketraterm/KetraTerm/blob/3f3f36cd08138155f95e375284b70932582cbdf5/docs/reference/protocol.md#program-resume">protocol reference</a>
+The <a href="https://github.com/ketraterm/KetraTerm/blob/5aa639274590bfd8ddac6578d59e14c4fb3907d9/docs/reference/protocol.md#program-resume">protocol reference</a>
 describes authentication and record lifetime.</p>
 <p>Pasting text with line breaks or control characters opens a review dialog.
 Controls appear as escapes in a shortened preview. Choose Paste to submit the
@@ -206,7 +206,7 @@ Right Arrow accepts a visible suffix while the popup is passive; Tab invokes she
 popup items and hide inline text; Tab or Enter then inserts that choice without
 execution. Fresh child suggestions remain passive for Tab and Enter: Tab invokes
 shell completion and Enter executes the directory already entered. Escape dismisses the popup first, then inline text. See the
-<a href="https://github.com/ketraterm/KetraTerm/blob/3f3f36cd08138155f95e375284b70932582cbdf5/docs/features/completion.md#inline-suffix-presentation">inline contract</a>
+<a href="https://github.com/ketraterm/KetraTerm/blob/5aa639274590bfd8ddac6578d59e14c4fb3907d9/docs/features/completion.md#inline-suffix-presentation">inline contract</a>
 for matching and shell-prediction limits.</p>
 <p>Choose popup mode <strong>Off</strong>, <strong>On request</strong>, or <strong>Automatic</strong>. Automatic popups
 include command names by default; clear <strong>Include command names</strong> to show them
@@ -232,7 +232,7 @@ this in settings. Window manipulation is disabled by default.</p>
 affected key and configuration file. If the whole file cannot be loaded, these
 permissions are denied in the recovery configuration as well.</p>
 <p>See the <a href="changelog.html">app changelog</a> for changes by release.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/3f3f36cd08138155f95e375284b70932582cbdf5/ketraterm-app/docs/user-guide.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/5aa639274590bfd8ddac6578d59e14c4fb3907d9/ketraterm-app/docs/user-guide.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="index.html"><img class="brand-mark" src="assets/logo.svg" alt="" width="34" height="34">KetraTerm</a>
     <p>Open source · Apache 2.0</p>

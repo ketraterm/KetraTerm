@@ -38,7 +38,7 @@
 <div class="ketraterm-api-navigation">
   <a class="ketraterm-api-brand" href="../../../../../index.html" aria-label="KetraTerm Library home"><img src="../../../../../assets/logo.svg" alt="" width="28" height="28">KetraTerm</a>
   <nav class="ketraterm-api-products" aria-label="KetraTerm products"><a href="https://ketraterm.github.io/KetraTerm/">App</a><a href="../../../../../index.html" aria-current="true">Library</a></nav>
-  <div class="ketraterm-api-reference"><span>API · v1.0.2</span><a href="../../../../../versions.html">All versions</a></div>
+  <div class="ketraterm-api-reference"><span>API · v1.0.3</span><a href="../../../../../versions.html">All versions</a></div>
 </div>
 <!-- ketraterm-api-navigation:end -->
     <header class="navigation theme-dark" id="navigation-wrapper" role="banner">
@@ -157,7 +157,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-input/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="associated-text.html">associatedText</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">host-owned committed text for a text-only event, or optional text produced by a known key for Kitty associated-text reporting.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-input/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="associated-text.html">associatedText</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-string/index.html">String</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">host-owned committed text for a text-only event, or optional text produced by a printable key. A keypad decimal press or repeat can supply one printable BMP character to preserve its layout-specific separator.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -202,7 +202,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-input/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="key.html">key</a><span class="token operator">: </span><a href="../-terminal-key/index.html">TerminalKey</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">non-printable key, or null when this is printable input.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-input/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="key.html">key</a><span class="token operator">: </span><a href="../-terminal-key/index.html">TerminalKey</a><span class="token operator">?</span></div><div class="brief "><p class="paragraph">named key, or null when the event supplies a Unicode codepoint instead.</p></div></div></div>
                 </div>
               </div>
             </div>
@@ -262,7 +262,7 @@
                   </span></span></div>
               <div>
                 <div class="title">
-                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-input/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="unshifted-codepoint.html">unshiftedCodepoint</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">unshifted Unicode scalar identifying the physical text-producing key for Kitty-compatible protocols, or <a href="-companion/-n-o_-c-o-d-e-p-o-i-n-t.html">NO_CODEPOINT</a> when the input source cannot provide that identity. This may differ from <a href="codepoint.html">codepoint</a>, such as <code class="lang-kotlin">a</code> for a Shift+A event that produces <code class="lang-kotlin">A</code>.</p></div></div></div>
+                  <div class="platform-hinted " data-platform-hinted="data-platform-hinted"><div class="content sourceset-dependent-content" data-active="" data-togglable=":ketraterm-input/main"><div class="symbol monospace"><span class="token keyword">val </span><a href="unshifted-codepoint.html">unshiftedCodepoint</a><span class="token operator">: </span><a href="https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-int/index.html">Int</a></div><div class="brief "><p class="paragraph">unshifted Unicode scalar identifying the text-producing key for protocols that distinguish keys from text, or <a href="-companion/-n-o_-c-o-d-e-p-o-i-n-t.html">NO_CODEPOINT</a> when the input source cannot provide that identity. This may differ from <a href="codepoint.html">codepoint</a>, such as <code class="lang-kotlin">a</code> for a Shift+A event that produces <code class="lang-kotlin">A</code>.</p></div></div></div>
                 </div>
               </div>
             </div>
