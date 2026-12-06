@@ -270,9 +270,9 @@ internal class StandaloneSuggestionFixture private constructor(
                             process
                                 .info()
                                 .command()
-                                .orElse("")
-                                .substringAfterLast('\\')
-                                .substringAfterLast('/')
+                                ?.orElse("")
+                                ?.substringAfterLast('\\')
+                                ?.substringAfterLast('/')
                         "$executable (${process.pid()}, parent ${process.parent().orElse(null)?.pid()})"
                     }
                 }
@@ -323,8 +323,23 @@ internal class StandaloneSuggestionFixture private constructor(
         focusTerminal()
         withContext(Dispatchers.Swing) {
             for (character in text) {
-                val event = KeyEvent(terminal, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, character)
-                terminal.keyListeners.forEach { it.keyTyped(event) }
+                val code =
+                    when (character) {
+                        in 'a'..'z', in 'A'..'Z', in '0'..'9', ' ' -> KeyEvent.getExtendedKeyCodeForChar(character.code)
+                        else -> KeyEvent.VK_UNDEFINED
+                    }
+                val modifiers = if (character in 'A'..'Z') KeyEvent.SHIFT_DOWN_MASK else 0
+                val listeners = terminal.keyListeners
+                if (code != KeyEvent.VK_UNDEFINED) {
+                    val pressed = KeyEvent(terminal, KeyEvent.KEY_PRESSED, 0, modifiers, code, character)
+                    listeners.forEach { it.keyPressed(pressed) }
+                }
+                val typed = KeyEvent(terminal, KeyEvent.KEY_TYPED, 0, modifiers, KeyEvent.VK_UNDEFINED, character)
+                listeners.forEach { it.keyTyped(typed) }
+                if (code != KeyEvent.VK_UNDEFINED) {
+                    val released = KeyEvent(terminal, KeyEvent.KEY_RELEASED, 0, modifiers, code, character)
+                    listeners.forEach { it.keyReleased(released) }
+                }
             }
         }
     }
@@ -474,7 +489,9 @@ internal class StandaloneSuggestionFixture private constructor(
                     )
                 val settings = KetraTermSettings(KetraTermConfigManager(directory.resolve("config.toml")))
                 // Session-submitted setup bypasses UI Enter handling and must not open completion requests.
-                withContext(Dispatchers.IO) { settings.update(settings.config.copy(shellSuggestionsEnabled = false)) }
+                withContext(Dispatchers.IO) {
+                    settings.update(settings.config.copy(shellSuggestionsEnabled = false, inlineSuggestionsEnabled = false))
+                }
                 val created =
                     withContext(Dispatchers.Swing) {
                         StandaloneSuggestionFixture(tab, provider, settings).also { fixture = it }
