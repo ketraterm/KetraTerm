@@ -54,6 +54,24 @@ their defaults. Special-key and text-only events cannot carry physical-key
 scalar metadata. Host adapters must report `PRESS`, `REPEAT`, and `RELEASE`
 truthfully rather than inventing lifecycle information.
 
+Swing can pair a typed character with the preceding printable key press. Kitty
+reports the unshifted key in CSI-u sequences. Win32 uses the key identity where
+it can map a virtual key and retains the typed Unicode character. Paired events
+track observed repeats and releases. Swing samples Caps Lock when the toolkit
+can report it. See [tracked keyboard input](../../ketraterm-session/docs/session-concurrency-locks.md#tracked-keyboard-input)
+for cancellation and keyboard protocol changes.
+
+The default encoder implements `TerminalKeyReportEncoder`. A tracked press
+that produces a phased report supplies an encoder for its later phases.
+That encoder preserves the press's wire format and key identity while encoding
+the modifiers supplied for each phase.
+
+A keypad decimal press or repeat can carry one printable BMP character as
+`associatedText`. This preserves the typed separator in legacy numeric keypad
+and Win32 modes. Legacy application keypad mode still sends its key sequence.
+Kitty reports the keypad decimal key and can include the separator if the
+application negotiates associated text.
+
 Modifier masks contain only `TerminalModifiers` bits. Combine them with bitwise
 OR. They are not wire parameters: xterm modifiers map Shift/Alt/Ctrl and a merged
 Super/Hyper/Meta bit to a one-based value; lock bits are omitted. Kitty parameters
@@ -68,8 +86,22 @@ SGR-family encoding suppresses a release without button identity.
 ## Mode-State Contract
 
 For keyboard events the encoder reads `getKeyboardModeSnapshot()`, which also captures
-Win32 input mode (9001). With that mode enabled and no Kitty encoding flag (1, 2, or 8) active, main-keyboard
-Enter and Shift+Enter produce Win32 press, repeat, and release records.
+Win32 input mode (9001). With that mode enabled and no Kitty encoding flag (1, 2, or 8) active,
+the encoder writes Win32 records for mapped function, navigation, editing, keypad, system,
+and modifier keys. It preserves Shift, Alt, Ctrl, Caps Lock, and Num Lock when supplied.
+Unsided Alt and Ctrl use the left-side flag except on right modifier keys themselves.
+The host supplies the press, repeat, or release phase. Win32 uses console control
+characters for Ctrl+letters and keeps Ctrl+digits as virtual keys without VT aliases.
+
+Printable input with a known virtual key uses that key. Unpaired Swing typed
+characters carry their Unicode value and available modifiers in press records.
+Win32 uses one record per UTF-16 code unit as needed. Ctrl+punctuation with
+unshifted key metadata uses a Unicode packet carrying the key and modifier
+flags when the Windows virtual key is unknown. Logical Ctrl+punctuation
+without key metadata can use its legacy control-byte mapping in that case.
+IME and other text-only commits keep their text encoding.
+Keys and modifier combinations that Win32 cannot represent fall back to regular
+keyboard encoding. The encoder uses zero for scan codes it cannot provide.
 
 For other events the factory implementation reads `TerminalInputState.getInputModeBits()` once
 per event. An entire text replacement uses that same snapshot for Delete,

@@ -176,6 +176,7 @@ public final class io/github/ketraterm/session/TerminalSession : io/github/ketra
 	public fun readRenderFrame (Lio/github/ketraterm/render/api/TerminalRenderFrameConsumer;)V
 	public fun readRenderFrameForAbsoluteRange (JJLio/github/ketraterm/render/api/TerminalRenderFrameConsumer;)V
 	public final synthetic fun releasePublishedFrame (Lio/github/ketraterm/render/cache/TerminalRenderCache;)V
+	public final fun releaseTrackedKeys (Ljava/lang/Object;)Lio/github/ketraterm/session/TerminalInputAdmission;
 	public final fun requestClipboardPaste (Z)Z
 	public static synthetic fun requestClipboardPaste$default (Lio/github/ketraterm/session/TerminalSession;ZILjava/lang/Object;)Z
 	public final fun requestClose ()V
@@ -204,6 +205,7 @@ public final class io/github/ketraterm/session/TerminalSession : io/github/ketra
 	public final fun submitInput (Lio/github/ketraterm/input/event/TerminalInputEvent;)Lio/github/ketraterm/session/TerminalInputAdmission;
 	public final fun submitInput (Lio/github/ketraterm/session/TerminalCommandEditContext;Ljava/util/List;)Lio/github/ketraterm/session/TerminalInputAdmission;
 	public final fun submitInput (Ljava/util/List;)Lio/github/ketraterm/session/TerminalInputAdmission;
+	public final fun submitTrackedKey (Ljava/lang/Object;Lio/github/ketraterm/input/event/TerminalKeyEvent;)Lio/github/ketraterm/session/TerminalInputAdmission;
 	public final fun tryResizeViewport (III)Lio/github/ketraterm/session/TerminalViewportResizeResult;
 	public final fun tryResizeViewport (IIIII)Lio/github/ketraterm/session/TerminalViewportResizeResult;
 	public static synthetic fun tryResizeViewport$default (Lio/github/ketraterm/session/TerminalSession;IIIILjava/lang/Object;)Lio/github/ketraterm/session/TerminalViewportResizeResult;

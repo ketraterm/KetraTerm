@@ -101,7 +101,7 @@ class StandaloneSuggestionDesktopTest {
                         awaitLine("")
                     }
                     setAutomaticSuggestionsEnabled(true)
-                    assertTrue(requests.tryReceive().isFailure, "Shell setup must not start suggestion requests")
+                    assertNull(requests.tryReceive().getOrNull(), "Shell setup must not start suggestion requests (shared=$shared)")
                     for ((key, lines) in listOf(KeyEvent.VK_UP to commands.reversed(), KeyEvent.VK_DOWN to commands.drop(1))) {
                         for (command in lines) {
                             key(key)

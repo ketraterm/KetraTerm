@@ -15,7 +15,14 @@
  */
 package io.github.ketraterm.ui.swing.input
 
+import io.github.ketraterm.core.TerminalBuffers
 import io.github.ketraterm.session.TerminalSession
+import io.github.ketraterm.testkit.MockConnector
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.*
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -25,9 +32,83 @@ import java.awt.Canvas
 import java.awt.event.FocusEvent
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
+import javax.swing.SwingUtilities
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SwingTerminalInputControllerTest {
     private val source = Canvas()
+
+    @Test
+    fun `a popup cannot take over a key already reported to the terminal`() =
+        runTest {
+            val output =
+                keyboardOutput("\u001b[?9001h") { host, controller ->
+                    val listener = controller.keyListener
+                    listener.keyPressed(keyPressed(KeyEvent.VK_DOWN, 0))
+                    host.shellSuggestionKeyHandled = true
+                    listener.keyPressed(keyPressed(KeyEvent.VK_DOWN, 0))
+                    listener.keyReleased(keyReleased(KeyEvent.VK_DOWN, 0))
+                    assertEquals(1, host.shellSuggestionKeyPressCount)
+                }
+            assertEquals("\u001b[40;0;0;1;256;1_\u001b[40;0;0;1;256;1_\u001b[40;0;0;0;256;1_", output)
+        }
+
+    @Test
+    fun `focus loss closes reported keys before sending the focus report`() =
+        runTest {
+            val output =
+                keyboardOutput("\u001b[?9001h\u001b[?1004h") { _, controller ->
+                    val listener = controller.keyListener
+                    listener.keyPressed(keyPressed(KeyEvent.VK_F5, 0))
+                    // This decimal never produced a terminal press.
+                    listener.keyPressed(keyPressed(KeyEvent.VK_DECIMAL, 0))
+                    controller.focusListener.focusLost(FocusEvent(source, FocusEvent.FOCUS_LOST))
+                    listener.keyReleased(keyReleased(KeyEvent.VK_F5, 0))
+                    listener.keyReleased(keyReleased(KeyEvent.VK_DECIMAL, 0))
+                }
+            assertEquals("\u001b[116;0;0;1;0;1_\u001b[116;0;0;0;0;1_\u001b[O", output)
+        }
+
+    @Test
+    fun `Caps Lock survives Swing mapping and reaches Kitty reports`() =
+        runTest {
+            var capsLock = false
+            val output =
+                keyboardOutput("\u001b[=8u", capsLockState = { capsLock }) { _, controller ->
+                    val listener = controller.keyListener
+                    listener.keyPressed(keyPressed(KeyEvent.VK_A, 0))
+                    listener.keyTyped(keyTyped('a'))
+                    listener.keyReleased(keyReleased(KeyEvent.VK_A, 0))
+
+                    capsLock = true
+                    listener.keyPressed(keyPressed(KeyEvent.VK_A, 0))
+                    listener.keyTyped(keyTyped('A'))
+                    listener.keyReleased(keyReleased(KeyEvent.VK_A, 0))
+                }
+            assertEquals("\u001b[97u\u001b[97;65u", output)
+        }
+
+    @Test
+    fun `decimal waits for typed input or flushes before release`() {
+        val host = RecordingInputHost()
+        val controller = SwingTerminalInputController(host)
+        val press = keyPressed(KeyEvent.VK_DECIMAL, 0)
+        controller.keyListener.keyPressed(press)
+        assertTrue(press.isConsumed)
+        assertEquals(0, host.invalidationCount)
+
+        val typed = keyTyped(',')
+        controller.keyListener.keyTyped(typed)
+        assertTrue(typed.isConsumed)
+        assertEquals(1, host.invalidationCount)
+        controller.keyListener.keyReleased(keyReleased(KeyEvent.VK_DECIMAL, 0))
+        assertEquals(1, host.invalidationCount)
+
+        controller.keyListener.keyPressed(keyPressed(KeyEvent.VK_DECIMAL, 0))
+        assertEquals(1, host.invalidationCount)
+        controller.keyListener.keyReleased(keyReleased(KeyEvent.VK_DECIMAL, 0))
+        assertEquals(2, host.invalidationCount)
+    }
 
     @Nested
     inner class FocusRouting {
@@ -341,11 +422,40 @@ class SwingTerminalInputControllerTest {
             character,
         )
 
+    private fun TestScope.keyboardOutput(
+        modes: String,
+        capsLockState: () -> Boolean = { false },
+        action: (RecordingInputHost, SwingTerminalInputController) -> Unit,
+    ): String {
+        val connector = MockConnector()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val output =
+            TerminalSession
+                .create(
+                    TerminalBuffers.create(10, 3),
+                    connector,
+                    workerDispatcher = dispatcher,
+                    ioDispatcher = dispatcher,
+                    cleanupDispatcher = dispatcher,
+                ).use { session ->
+                    session.start(10, 3)
+                    connector.feedFromHost(modes.encodeToByteArray())
+                    val host = RecordingInputHost(session = session)
+                    SwingUtilities.invokeAndWait {
+                        action(host, SwingTerminalInputController(host, SwingKeyMapper({ false }, capsLockState)))
+                    }
+                    runCurrent()
+                    connector.writtenBytes.decodeToString()
+                }
+        runCurrent()
+        return output
+    }
+
     private class RecordingInputHost(
         private val hostKeyHandled: Boolean = false,
         var shellSuggestionKeyHandled: Boolean = false,
+        override val session: TerminalSession? = null,
     ) : SwingTerminalInputHost {
-        override val session: TerminalSession? = null
         val hyperlinkHoverUpdates = ArrayList<Boolean>()
         var cursorBlinkResetCount = 0
         var focused = false
@@ -365,7 +475,7 @@ class SwingTerminalInputControllerTest {
         }
 
         override fun scrollToLiveViewport() {
-            fail<Unit>("Input without a running session must not scroll")
+            if (session == null) fail<Unit>("Input without a running session must not scroll")
         }
 
         override fun setTerminalFocused(focused: Boolean) {

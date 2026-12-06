@@ -36,6 +36,29 @@ import kotlin.time.Duration.Companion.milliseconds
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PowerShellNativeCompletionTest {
+    @Test
+    fun `Win32 buffer confirmation sends virtual keys for each completion chord`() =
+        runTest {
+            Fixture(StandardTestDispatcher(testScheduler)).use { fixture ->
+                fixture.feed("\u001b[?9001h")
+                fixture.feed(ready().dropLast(1) + ";BufferState\u0007")
+                fixture.feed("ldItem\u001b[6D")
+                val expected = assertNotNull(fixture.session.captureCommandEdit())
+                val confirmed = async { fixture.session.confirmCommandEdit(expected) }
+                runCurrent()
+                val f12 = "\u001b[123;0;0;1;0;1_"
+                assertEquals(
+                    "$f12\u001b[81;0;113;1;0;1_" +
+                        "$f12\u001b[48;0;48;1;0;1_".repeat(18) +
+                        "$f12\u001b[49;0;49;1;0;1_$f12\u001b[66;0;98;1;0;1_",
+                    fixture.connector.writtenBytes.decodeToString(),
+                )
+                fixture.feed(confirmationReply("Get-Chi", 1))
+                runCurrent()
+                assertTrue(confirmed.await())
+            }
+        }
+
     @ParameterizedTest
     @ValueSource(strings = ["BufferState", "PrefixReset;BufferState", "BufferState;PrefixReset"])
     fun `buffer confirmation uses its announced wire operation without consuming full completion`(capabilities: String) =
@@ -240,13 +263,13 @@ class PowerShellNativeCompletionTest {
                 fixture.feed(ready().replace("\u0007", ";PrefixReset\u0007"))
                 val powerShellEdit = assertNotNull(fixture.session.captureCommandEdit())
                 assertEquals(
-                    listOf(TerminalKeyEvent.key(TerminalKey.F12), TerminalKeyEvent(codepoint = 'r'.code)),
+                    listOf(TerminalKeyEvent.key(TerminalKey.F12), TerminalKeyEvent.codepoint('r'.code, unshiftedCodepoint = 'r'.code)),
                     powerShellEdit.prefixResetKeys,
                 )
                 fixture.feed("\r\n\u001b]133;A\u0007$ \u001b]133;B\u0007echo e\u0301")
                 assertEquals(emptyList(), keys())
                 assertEquals(
-                    listOf(TerminalKeyEvent.key(TerminalKey.F12), TerminalKeyEvent(codepoint = 'r'.code)),
+                    listOf(TerminalKeyEvent.key(TerminalKey.F12), TerminalKeyEvent.codepoint('r'.code, unshiftedCodepoint = 'r'.code)),
                     powerShellEdit.prefixResetKeys,
                 )
                 assertEquals(

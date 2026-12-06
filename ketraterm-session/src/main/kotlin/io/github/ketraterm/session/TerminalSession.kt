@@ -21,6 +21,7 @@ import io.github.ketraterm.host.*
 import io.github.ketraterm.input.TerminalInputEncoders
 import io.github.ketraterm.input.api.TerminalInputEncoder
 import io.github.ketraterm.input.api.TerminalInputEncoderFactory
+import io.github.ketraterm.input.api.TerminalKeyReportEncoder
 import io.github.ketraterm.input.event.*
 import io.github.ketraterm.input.policy.BackspacePolicy
 import io.github.ketraterm.input.policy.PasteControlPolicy
@@ -323,17 +324,18 @@ public class TerminalSession private constructor(
     private val editContextOwner = Any()
     private var inputRevision = 0L // Protected by outboundWriteLock.
     private var geometryRevision = 0L // Protected by mutationLock; explicit resize and local clear.
+    private var trackedKeyboardModes: TerminalKeyboardModeSnapshot? = null // Protected by outboundWriteLock.
     private val inputEncoder =
         createInputEncoder(
             object : TerminalInputState {
                 override fun getInputModeBits(): Long {
                     check(Thread.holdsLock(outboundWriteLock)) { "Modes are available only during input encoding" }
-                    return terminal.getInputModeBits()
+                    return trackedKeyboardModes?.bits ?: terminal.getInputModeBits()
                 }
 
                 override fun getKeyboardModeSnapshot(): TerminalKeyboardModeSnapshot {
                     check(Thread.holdsLock(outboundWriteLock)) { "Modes are available only during input encoding" }
-                    return terminal.getKeyboardModeSnapshot()
+                    return trackedKeyboardModes ?: terminal.getKeyboardModeSnapshot()
                 }
             },
             object : SessionTerminalHostOutput() {
@@ -348,6 +350,35 @@ public class TerminalSession private constructor(
             },
             inputPolicy,
         )
+    private val trackedKeyboardInput =
+        TrackedKeyboardInput(
+            encodePress = { event, modes ->
+                withTrackedKeyboardModes(modes) {
+                    if (inputEncoder is TerminalKeyReportEncoder) {
+                        inputEncoder.encodeKeyPress(event)
+                    } else {
+                        inputEncoder.encodeKey(event)
+                        TerminalKeyReportEncoder.KeyReport(inputEncoder::encodeKey)
+                    }
+                }
+            },
+            encodePhase = { report, event, modes ->
+                withTrackedKeyboardModes(modes) { report.encodePhase(event) }
+            },
+        )
+
+    private inline fun <T> withTrackedKeyboardModes(
+        modes: TerminalKeyboardModeSnapshot,
+        encode: () -> T,
+    ): T {
+        val previous = trackedKeyboardModes
+        trackedKeyboardModes = modes
+        return try {
+            encode()
+        } finally {
+            trackedKeyboardModes = previous
+        }
+    }
 
     // Only the outbound worker uses this mode word, encoder, and its scratch.
     private var bulkInputModes = TerminalKeyboardModeSnapshot(0L)
@@ -1735,9 +1766,57 @@ public class TerminalSession private constructor(
             else ->
                 admitInput {
                     val byteCount = outboundWriter.submit(signal = false) { inputEncoder.encodeEvent(event) }
-                    if (byteCount != 0) inputRevision++
+                    if (byteCount != 0 && event.affectsCommandEdit()) inputRevision++
                     if (event.cancelsStartup()) startupSubmission?.cancel(TerminalStartupCommandStatus.CANCELLED_BY_INPUT)
                 }
+        }
+
+    /**
+     * Admits a phase of a held key from a physical keyboard source.
+     *
+     * Use the same [source] object and key identity for every phase. Printable
+     * strokes whose character can change during the hold supply a stable
+     * [TerminalKeyEvent.unshiftedCodepoint]. A release uses the mode of the press
+     * it closes. A repeat after a keyboard protocol change closes the earlier
+     * press and begins a new one in the current mode.
+     *
+     * Use [releaseTrackedKeys] when canceling the source's held keys.
+     * Use [submitInput] for standalone keys and committed text.
+     *
+     * @param source identity of the input source, compared by reference.
+     * @param event observed press, repeat, or release, or a release on cancellation.
+     * @return the session's input admission outcome.
+     */
+    public fun submitTrackedKey(
+        source: Any,
+        event: TerminalKeyEvent,
+    ): TerminalInputAdmission {
+        require(event.codepoint != TerminalKeyEvent.TEXT_ONLY_CODEPOINT) { "Tracked input requires a key identity" }
+        return admitInput {
+            val modes = terminal.getKeyboardModeSnapshot()
+            val byteCount =
+                outboundWriter.submit(signal = false) {
+                    trackedKeyboardInput.submit(source, event, modes)
+                }
+            if (byteCount != 0 && event.affectsCommandEdit()) inputRevision++
+            if (event.cancelsStartup()) startupSubmission?.cancel(TerminalStartupCommandStatus.CANCELLED_BY_INPUT)
+        }
+    }
+
+    /**
+     * Releases a keyboard source's held keys in reverse press order.
+     *
+     * Use this on focus loss or before detaching a keyboard source. Releases
+     * are admitted in one outbound operation. Repeated calls are safe.
+     *
+     * @param source identity previously supplied to [submitTrackedKey].
+     * @return the session's input admission outcome.
+     */
+    public fun releaseTrackedKeys(source: Any): TerminalInputAdmission =
+        admitInput {
+            outboundWriter.submit(signal = false) {
+                trackedKeyboardInput.cancel(source)
+            }
         }
 
     /**
@@ -1764,16 +1843,20 @@ public class TerminalSession private constructor(
             val owned = events.toTypedArray()
             var workUnits = 0L
             var cancelStartup = false
+            var affectsCommandEdit = false
             for (event in owned) {
                 workUnits += maxOf(1L, event.workUnits())
                 cancelStartup = cancelStartup || event.cancelsStartup()
+                affectsCommandEdit = affectsCommandEdit || event.affectsCommandEdit()
             }
             enqueueTextInput(workUnits, cancelStartup) {
                 for (event in owned) encodeEvent(event)
             }
-            inputRevision++
+            if (affectsCommandEdit) inputRevision++
         }
     }
+
+    private fun TerminalInputEvent.affectsCommandEdit(): Boolean = this !is TerminalKeyEvent || type != TerminalKeyEventType.RELEASE
 
     private fun TerminalInputEvent.workUnits(): Long =
         when (this) {
@@ -2347,6 +2430,7 @@ public class TerminalSession private constructor(
             cleanup { outboundWriter.close() }
             cleanup {
                 synchronized(outboundWriteLock) {
+                    trackedKeyboardInput.clear()
                     startupSubmission?.cancel(TerminalStartupCommandStatus.CLOSED)
                 }
             }

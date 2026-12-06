@@ -16,6 +16,7 @@
 package io.github.ketraterm.ui.swing.input
 
 import io.github.ketraterm.input.event.TerminalKey
+import io.github.ketraterm.input.event.TerminalKeyEvent
 import io.github.ketraterm.input.event.TerminalKeyEventType
 import io.github.ketraterm.input.event.TerminalModifiers
 import java.awt.Canvas
@@ -72,9 +73,10 @@ class SwingKeyMapperTest {
         for (code in codes) {
             for (location in KeyEvent.KEY_LOCATION_UNKNOWN..KeyEvent.KEY_LOCATION_NUMPAD) {
                 val label = "key=$code location=$location"
-                val press = mapper.keyPressed(pressed(code, keyLocation = location))
+                val press = mapper.keyPressed(pressed(code, keyLocation = location)) ?: mapper.takeDeferredPress()
                 assertEquals(TerminalKeyEventType.PRESS, press?.type, label)
-                assertEquals(TerminalKeyEventType.REPEAT, mapper.keyPressed(pressed(code, keyLocation = location))?.type, label)
+                val repeat = mapper.keyPressed(pressed(code, keyLocation = location)) ?: mapper.takeDeferredPress()
+                assertEquals(TerminalKeyEventType.REPEAT, repeat?.type, label)
                 val release = mapper.keyReleased(released(code, keyLocation = location))
                 assertEquals(TerminalKeyEventType.RELEASE, release?.type, label)
                 assertEquals(press?.key, release?.key, label)
@@ -92,6 +94,27 @@ class SwingKeyMapperTest {
     }
 
     @Test
+    fun `decimal uses typed text and a missing typed event falls back once`() {
+        val press = pressed(KeyEvent.VK_DECIMAL, keyLocation = KeyEvent.KEY_LOCATION_NUMPAD)
+        val release = released(KeyEvent.VK_DECIMAL, keyLocation = KeyEvent.KEY_LOCATION_NUMPAD)
+
+        assertNull(mapper.keyPressed(press))
+        val comma = mapper.keyTyped(typed(','))
+        assertEquals(TerminalKey.NUMPAD_DECIMAL, comma?.key)
+        assertEquals(TerminalKeyEventType.PRESS, comma?.type)
+        assertEquals(",", comma?.associatedText)
+        assertNull(mapper.takeDeferredPress())
+
+        assertNull(mapper.keyPressed(press))
+        val fallback = mapper.takeDeferredPress()
+        assertEquals(TerminalKey.NUMPAD_DECIMAL, fallback?.key)
+        assertEquals(TerminalKeyEventType.REPEAT, fallback?.type)
+        assertNull(fallback?.associatedText)
+        assertNull(mapper.keyTyped(typed(',')))
+        assertEquals(TerminalKeyEventType.RELEASE, mapper.keyReleased(release)?.type)
+    }
+
+    @Test
     fun `reset discards held keys surrogate halves and keypad suppression`() {
         mapper.keyPressed(pressed(KeyEvent.VK_UP))
         mapper.keyTyped(typed('\uD83D'))
@@ -105,7 +128,7 @@ class SwingKeyMapperTest {
     }
 
     private val source = Canvas()
-    private val mapper = SwingKeyMapper(numLockState = { false })
+    private val mapper = SwingKeyMapper(numLockState = { false }, capsLockState = { false })
 
     @Test
     fun `samples Num Lock for keypad lifecycle events without querying ordinary text`() =
@@ -303,14 +326,6 @@ class SwingKeyMapperTest {
     }
 
     @Test
-    fun suppressesNumpadTypedCharacterWhenTypedCharacterDiffersFromDefaultEncoding() {
-        val mapped = mapper.keyPressed(pressed(KeyEvent.VK_DECIMAL))
-
-        assertEquals(TerminalKey.NUMPAD_DECIMAL, mapped?.key)
-        assertNull(mapper.keyTyped(typed(',')))
-    }
-
-    @Test
     fun clearsPendingNumpadTypedSuppressionWhenAnotherKeyIsPressedFirst() {
         assertEquals(TerminalKey.NUMPAD_1, mapper.keyPressed(pressed(KeyEvent.VK_NUMPAD1))?.key)
         assertNull(mapper.keyPressed(pressed(KeyEvent.VK_A)))
@@ -332,6 +347,31 @@ class SwingKeyMapperTest {
     }
 
     @Test
+    fun `reports a shortcut release even when its modifier was released first`() {
+        val press = pressed(KeyEvent.VK_A, modifiers = KeyEvent.CTRL_DOWN_MASK)
+        assertEquals(TerminalKeyEventType.PRESS, mapper.keyPressed(press)?.type)
+        assertEquals(TerminalKeyEventType.REPEAT, mapper.keyPressed(press)?.type)
+
+        val release = mapper.keyReleased(released(KeyEvent.VK_A))
+        assertEquals(TerminalKeyEventType.RELEASE, release?.type)
+        assertEquals('a'.code, release?.unshiftedCodepoint)
+        assertEquals(TerminalModifiers.NONE, release?.modifiers)
+        assertNull(mapper.keyReleased(released(KeyEvent.VK_A)))
+    }
+
+    @Test
+    fun `a pending shortcut does not swallow AltGr text or a later ordinary keystroke`() {
+        val ctrl = KeyEvent.CTRL_DOWN_MASK
+        val altGr = ctrl or KeyEvent.ALT_DOWN_MASK or KeyEvent.ALT_GRAPH_DOWN_MASK
+        mapper.keyPressed(pressed(KeyEvent.VK_SLASH, modifiers = ctrl))
+        assertEquals('@'.code, mapper.keyTyped(typed('@', modifiers = altGr))?.codepoint)
+
+        mapper.keyPressed(pressed(KeyEvent.VK_PERIOD, modifiers = ctrl))
+        mapper.keyPressed(pressed(KeyEvent.VK_A))
+        assertEquals('a'.code, mapper.keyTyped(typed('a'))?.codepoint)
+    }
+
+    @Test
     fun mapsCtrlNumberShortcutsWithoutLosingTheirPhysicalDigitIdentity() {
         for (keyCode in KeyEvent.VK_0..KeyEvent.VK_9) {
             val mapped = mapper.keyPressed(pressed(keyCode, modifiers = KeyEvent.CTRL_DOWN_MASK))
@@ -342,8 +382,72 @@ class SwingKeyMapperTest {
     }
 
     @Test
-    fun leavesPlainPrintablePressedKeyForTypedEvent() {
-        assertNull(mapper.keyPressed(pressed(KeyEvent.VK_A)))
+    fun `paired printable events preserve observed press repeat and release`() {
+        val shift = KeyEvent.SHIFT_DOWN_MASK
+        assertNull(mapper.keyPressed(pressed(KeyEvent.VK_A, modifiers = shift)))
+        val first = mapper.keyTyped(typed('A', modifiers = shift))
+        assertEquals('a'.code, first?.unshiftedCodepoint)
+        assertEquals(TerminalKeyEventType.PRESS, first?.type)
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, mapper.keyTyped(typed('A', modifiers = shift))?.unshiftedCodepoint)
+
+        assertNull(mapper.keyPressed(pressed(KeyEvent.VK_A, modifiers = shift)))
+        val repeated = mapper.keyTyped(typed('A', modifiers = shift))
+        assertEquals('a'.code, repeated?.unshiftedCodepoint)
+        assertEquals(TerminalKeyEventType.REPEAT, repeated?.type)
+
+        val released = mapper.keyReleased(released(KeyEvent.VK_A))
+        assertEquals('a'.code, released?.unshiftedCodepoint)
+        assertEquals('A'.code, released?.codepoint)
+        assertEquals(TerminalModifiers.NONE, released?.modifiers)
+        assertEquals(TerminalKeyEventType.RELEASE, released?.type)
+        assertNull(mapper.keyReleased(released(KeyEvent.VK_A)))
+    }
+
+    @Test
+    fun `ignores stale key identity after another press release or focus reset`() {
+        val shift = KeyEvent.SHIFT_DOWN_MASK
+
+        mapper.keyPressed(pressed(KeyEvent.VK_2, modifiers = shift))
+        mapper.keyPressed(pressed(KeyEvent.VK_F5, modifiers = shift))
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, mapper.keyTyped(typed('@', modifiers = shift))?.unshiftedCodepoint)
+
+        mapper.keyPressed(pressed(KeyEvent.VK_2, modifiers = shift))
+        assertNull(mapper.keyReleased(released(KeyEvent.VK_2, modifiers = shift)))
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, mapper.keyTyped(typed('@', modifiers = shift))?.unshiftedCodepoint)
+
+        mapper.keyPressed(pressed(KeyEvent.VK_2, modifiers = shift))
+        mapper.resetInput()
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, mapper.keyTyped(typed('@', modifiers = shift))?.unshiftedCodepoint)
+    }
+
+    @Test
+    fun `composed text and changed modifiers do not inherit an unrelated key identity`() {
+        val shift = KeyEvent.SHIFT_DOWN_MASK
+        mapper.keyPressed(pressed(KeyEvent.VK_E, modifiers = shift))
+        val composed = mapper.keyTyped(typed('É', modifiers = shift))
+        assertEquals('É'.code, composed?.codepoint)
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, composed?.unshiftedCodepoint)
+
+        mapper.keyPressed(pressed(KeyEvent.VK_2, modifiers = shift))
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, mapper.keyTyped(typed('@'))?.unshiftedCodepoint)
+
+        mapper.keyPressed(pressed(KeyEvent.VK_2, modifiers = shift))
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, mapper.keyTyped(typed(' ', modifiers = shift))?.unshiftedCodepoint)
+    }
+
+    @Test
+    fun `prefers the layout-aware key code for typed text`() {
+        val shift = KeyEvent.SHIFT_DOWN_MASK
+        val press =
+            object : KeyEvent(source, KEY_PRESSED, 0L, shift, VK_1, '1', KEY_LOCATION_STANDARD) {
+                override fun getExtendedKeyCode(): Int = VK_AMPERSAND
+            }
+
+        assertNull(mapper.keyPressed(press))
+        val typed = mapper.keyTyped(typed('1', modifiers = shift))
+        assertEquals('1'.code, typed?.codepoint)
+        assertEquals('&'.code, typed?.unshiftedCodepoint)
+        assertEquals('&'.code, mapper.keyReleased(released(KeyEvent.VK_1))?.unshiftedCodepoint)
     }
 
     @Test
@@ -365,10 +469,12 @@ class SwingKeyMapperTest {
     @Test
     fun mapsShiftAltGrKeyTypedCharacterWithShiftModifier() {
         val modifiers = KeyEvent.CTRL_DOWN_MASK or KeyEvent.ALT_DOWN_MASK or KeyEvent.ALT_GRAPH_DOWN_MASK or KeyEvent.SHIFT_DOWN_MASK
+        mapper.keyPressed(pressed(KeyEvent.VK_2, modifiers = modifiers))
         val mapped = mapper.keyTyped(typed('Ω', modifiers = modifiers))
 
         assertEquals('Ω'.code, mapped?.codepoint)
         assertEquals(TerminalModifiers.SHIFT, mapped?.modifiers)
+        assertEquals(TerminalKeyEvent.NO_CODEPOINT, mapped?.unshiftedCodepoint)
     }
 
     private fun typed(

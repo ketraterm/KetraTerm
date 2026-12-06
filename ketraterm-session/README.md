@@ -102,6 +102,10 @@ encoded host input: it copies the requested slice without paste framing or
 sanitization. Existing `encode*` methods use the same admission path and discard
 its result.
 
+Keyboard adapters that observe press, repeat, and release can use
+`submitTrackedKey` and `releaseTrackedKeys` to preserve the key lifecycle
+across focus and protocol changes. See [tracked keyboard input](docs/session-concurrency-locks.md#tracked-keyboard-input).
+
 `TerminalInputAdmission.ACCEPTED` means queue admission. It does not confirm a
 connector write or shell execution, and includes empty or mode-suppressed input.
 Other results distinguish incomplete startup, closure, and capacity exhaustion.

@@ -66,7 +66,7 @@ internal class LegacyKeyboardEncoder(
         val key = event.key
         val modifiers = event.modifiers and (TerminalModifiers.CAPS_LOCK or TerminalModifiers.NUM_LOCK).inv()
         if (key != null) {
-            encodeSpecialKey(key, modifiers, modeBits, TerminalModifiers.hasNumLock(event.modifiers))
+            encodeSpecialKey(key, modifiers, modeBits, TerminalModifiers.hasNumLock(event.modifiers), event.associatedText)
         } else {
             encodeCodepoint(event.codepoint, modifiers, modeBits)
         }
@@ -87,7 +87,7 @@ internal class LegacyKeyboardEncoder(
         }
 
         val ctrlRequested = TerminalModifiers.hasCtrl(modifiers)
-        val ctrlCode = if (ctrlRequested) controlCodeFor(codepoint) else -1
+        val ctrlCode = if (ctrlRequested) legacyControlCodeFor(codepoint) else -1
 
         if (ctrlRequested && ctrlCode < 0) {
             when (policy.unsupportedModifiedKeyPolicy) {
@@ -119,6 +119,7 @@ internal class LegacyKeyboardEncoder(
         modifiers: Int,
         modeBits: Long,
         numLock: Boolean,
+        associatedText: String?,
     ) {
         val resource = XtermKeyMappingTable.RESOURCES[key.ordinal]
         val code = XtermKeyMappingTable.CODES[key.ordinal]
@@ -129,6 +130,7 @@ internal class LegacyKeyboardEncoder(
         when (key) {
             TerminalKey.ENTER -> encodeEnter(modifiers, modeBits)
             TerminalKey.NUMPAD_ENTER -> encodeKeypad(key, modifiers, modeBits, numLock)
+            TerminalKey.NUMPAD_DECIMAL -> encodeKeypad(key, modifiers, modeBits, numLock, associatedText)
             TerminalKey.TAB -> encodeTab(modifiers, modeBits)
             TerminalKey.BACKSPACE -> encodeBackspace(modifiers, modeBits)
             TerminalKey.ESCAPE -> encodeEscape(modifiers, modeBits)
@@ -325,6 +327,7 @@ internal class LegacyKeyboardEncoder(
         modifiers: Int,
         modeBits: Long,
         numLock: Boolean,
+        associatedText: String? = null,
     ) {
         val keyOrdinal = key.ordinal
 
@@ -353,7 +356,9 @@ internal class LegacyKeyboardEncoder(
         }
 
         val ascii = KeyMappingTable.NORMAL_KEYPAD_ASCII[keyOrdinal]
-        if (ascii >= 0) {
+        if (associatedText != null) {
+            output.writeUtf8(associatedText)
+        } else if (ascii >= 0) {
             output.writeByte(ascii)
         }
     }
@@ -412,7 +417,7 @@ internal class LegacyKeyboardEncoder(
     ): Boolean {
         if (TerminalModifiers.hasAlt(modifiers) || TerminalModifiers.hasMeta(modifiers)) return true
         if (TerminalModifiers.hasShift(modifiers) && modifiers != TerminalModifiers.SHIFT) return true
-        if (TerminalModifiers.hasCtrl(modifiers) && controlCodeFor(codepoint) < 0) return true
+        if (TerminalModifiers.hasCtrl(modifiers) && legacyControlCodeFor(codepoint) < 0) return true
         return false
     }
 
@@ -470,33 +475,6 @@ internal class LegacyKeyboardEncoder(
         return true
     }
 
-    private fun controlCodeFor(codepoint: Int): Int {
-        val lower =
-            when (codepoint) {
-                in 'A'.code..'Z'.code -> codepoint + 32
-                else -> codepoint
-            }
-
-        return when (lower) {
-            in 'a'.code..'z'.code -> lower - 'a'.code + 1
-            '@'.code, ' '.code -> 0x00
-            '2'.code -> 0x00
-            '3'.code -> 0x1b
-            '4'.code -> 0x1c
-            '5'.code -> 0x1d
-            '6'.code -> 0x1e
-            '7'.code -> 0x1f
-            '8'.code -> 0x7f
-            '['.code -> 0x1b
-            '\\'.code -> 0x1c
-            ']'.code -> 0x1d
-            '^'.code -> 0x1e
-            '_'.code -> 0x1f
-            '?'.code -> 0x7f
-            else -> -1
-        }
-    }
-
     private companion object {
         private const val BACKSPACE_CODEPOINT: Int = 0x08
         private const val ESCAPE_CODEPOINT: Int = 0x1b
@@ -504,6 +482,33 @@ internal class LegacyKeyboardEncoder(
         private const val MODIFY_OTHER_KEYS_PREFIX: Int = 27
         private const val TAB_CODEPOINT: Int = 0x09
         private val TERMINAL_KEYS = TerminalKey.entries
+    }
+}
+
+internal fun legacyControlCodeFor(codepoint: Int): Int {
+    val lower =
+        when (codepoint) {
+            in 'A'.code..'Z'.code -> codepoint + 32
+            else -> codepoint
+        }
+
+    return when (lower) {
+        in 'a'.code..'z'.code -> lower - 'a'.code + 1
+        '@'.code, ' '.code -> 0x00
+        '2'.code -> 0x00
+        '3'.code -> 0x1b
+        '4'.code -> 0x1c
+        '5'.code -> 0x1d
+        '6'.code -> 0x1e
+        '7'.code -> 0x1f
+        '8'.code -> 0x7f
+        '['.code -> 0x1b
+        '\\'.code -> 0x1c
+        ']'.code -> 0x1d
+        '^'.code -> 0x1e
+        '_'.code, '-'.code -> 0x1f
+        '?'.code, '/'.code -> 0x7f
+        else -> -1
     }
 }
 
