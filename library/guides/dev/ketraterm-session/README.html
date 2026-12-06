@@ -108,6 +108,9 @@ interleave with later input or replies. <code>submitBytes</code> is for trusted,
 encoded host input: it copies the requested slice without paste framing or
 sanitization. Existing <code>encode*</code> methods use the same admission path and discard
 its result.</p>
+<p>Keyboard adapters that observe press, repeat, and release can use
+<code>submitTrackedKey</code> and <code>releaseTrackedKeys</code> to preserve the key lifecycle
+across focus and protocol changes. See <a href="docs/session-concurrency-locks.html#tracked-keyboard-input">tracked keyboard input</a>.</p>
 <p><code>TerminalInputAdmission.ACCEPTED</code> means queue admission. It does not confirm a
 connector write or shell execution, and includes empty or mode-suppressed input.
 Other results distinguish incomplete startup, closure, and capacity exhaustion.
@@ -311,7 +314,7 @@ supports <code>TerminalMimeClipboardRequest.PasteSnapshot</code>. A replaceable 
 <code>requestPaste()</code> from a trusted gesture and use the ordinary text paste path
 if it returns false. See the <a href="docs/session-concurrency-locks.html#mime-clipboard-lifetime">MIME clipboard lifetime</a>.</p>
 <p>For maintainer ownership and validation entry points, see <a href="Module.html">Module.md</a>.</p>
-</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/3f3f36cd08138155f95e375284b70932582cbdf5/ketraterm-session/README.md">View source on GitHub ↗</a></div></div></main></div>
+</div><div class="source-link"><a href="https://github.com/ketraterm/KetraTerm/blob/251d894da6e193e944f7e564692847b827b59546/ketraterm-session/README.md">View source on GitHub ↗</a></div></div></main></div>
   <footer>
     <a class="brand" href="../../../index.html"><img class="brand-mark" src="../../../assets/logo.svg" alt="" width="34" height="34">KetraTerm Library</a>
     <p>Open source · Apache 2.0</p>
