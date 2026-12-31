@@ -42,6 +42,7 @@ internal class SwingTerminalMouseController(
     private var gestureSession: TerminalInputEncoder? = null
     private var middlePaste = false
     private var decorationGesture = false
+    private var hyperlinkGesture = false
     private var hasTrackedPosition = false
     private var trackedColumn = 0
     private var trackedRow = 0
@@ -57,6 +58,7 @@ internal class SwingTerminalMouseController(
         gestureSession = null
         middlePaste = false
         decorationGesture = false
+        hyperlinkGesture = false
         hasTrackedPosition = false
         shiftDown = false
     }
@@ -71,6 +73,7 @@ internal class SwingTerminalMouseController(
             gestureTracked = isMouseTrackingIntercepted(modeBits)
             gestureSession = host.session
             decorationGesture = false
+            hyperlinkGesture = false
             hasTrackedPosition = false
         }
         pressedButtons = pressedButtons or bit
@@ -107,6 +110,12 @@ internal class SwingTerminalMouseController(
                     event.consume()
                     return
                 }
+                // A navigation-modifier click on a resolvable hyperlink opens the link even when
+                // the application has requested terminal mouse reporting (e.g. a TUI with mouse capture).
+                if (host.handleHyperlinkMousePressed(event)) {
+                    hyperlinkGesture = true
+                    return
+                }
                 if (handleMouseTracking(event, TerminalMouseEventType.PRESS, modeBits)) return
                 if (SwingUtilities.isMiddleMouseButton(event) && host.settings.middleClickPaste) {
                     middlePaste = true
@@ -114,7 +123,6 @@ internal class SwingTerminalMouseController(
                     if (host.session != null) host.handleMiddleClickPaste(event)
                     return
                 }
-                if (host.handleHyperlinkMousePressed(event)) return
                 host.handleSelectionMousePressed(event)
             }
 
@@ -126,6 +134,13 @@ internal class SwingTerminalMouseController(
                     if (!host.renderCache.hasFrame) return
                     if (decorationGesture) {
                         event.consume()
+                        return
+                    }
+                    if (hyperlinkGesture) {
+                        hyperlinkGesture = false
+                        val handled = host.handleHyperlinkMouseReleased(event)
+                        host.handleSelectionMouseReleased(event)
+                        if (handled) event.consume()
                         return
                     }
                     if (handleMouseTracking(event, TerminalMouseEventType.RELEASE, modeBits)) return
@@ -155,6 +170,10 @@ internal class SwingTerminalMouseController(
                 if (!host.renderCache.hasFrame) return
                 if (decorationGesture) {
                     event.consume()
+                    return
+                }
+                if (hyperlinkGesture) {
+                    host.handleSelectionMouseDragged(event)
                     return
                 }
                 if (handleMouseTracking(event, TerminalMouseEventType.MOTION, modeBits)) return
