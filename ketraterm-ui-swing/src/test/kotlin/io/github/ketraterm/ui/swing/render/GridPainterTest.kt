@@ -82,6 +82,7 @@ class GridPainterTest {
             SwingSettings.create { draft ->
                 draft.palette = TerminalColorPalette(defaultForeground = WHITE, defaultBackground = BLACK)
                 draft.selectionBackground = RED
+                draft.alternateScreenPadding = null
             }
         val metrics = SwingMetrics.from(g.getFontMetrics(settings.font))
         val cache = TerminalRenderCache(columns = 2, rows = 1)

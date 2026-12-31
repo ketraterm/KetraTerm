@@ -15,6 +15,7 @@
  */
 package io.github.ketraterm.ui.swing.input
 
+import io.github.ketraterm.compat.KetraTermImeSupport
 import io.github.ketraterm.input.event.TerminalFocusEvent
 import io.github.ketraterm.input.event.TerminalKey
 import io.github.ketraterm.input.event.TerminalKeyEvent
@@ -58,6 +59,10 @@ internal class SwingTerminalInputController(
     val keyListener =
         object : KeyAdapter() {
             override fun keyPressed(event: KeyEvent) {
+                if (KetraTermImeSupport.isComposing()) {
+                    event.consume()
+                    return
+                }
                 val heldByTerminal = keyMapper.isHeld(event)
                 discardTypedKeyIdentity()
                 keyMapper.takeDeferredPress()?.let(::submitKey)
@@ -95,6 +100,10 @@ internal class SwingTerminalInputController(
             }
 
             override fun keyReleased(event: KeyEvent) {
+                if (KetraTermImeSupport.isComposing()) {
+                    event.consume()
+                    return
+                }
                 discardTypedKeyIdentity()
                 keyMapper.takeDeferredPress()?.let(::submitKey)
                 host.updatePointerModifiers(event.modifiersEx)
@@ -108,6 +117,10 @@ internal class SwingTerminalInputController(
             }
 
             override fun keyTyped(event: KeyEvent) {
+                if (KetraTermImeSupport.isComposing()) {
+                    event.consume()
+                    return
+                }
                 host.resetCursorBlink()
                 if (claimedKeyLifecycle.ownsTypedEvent()) {
                     event.consume()
@@ -169,6 +182,7 @@ internal class SwingTerminalInputController(
             }
 
             override fun focusLost(event: FocusEvent) {
+                KetraTermImeSupport.resetComposing()
                 resetInput()
                 host.setTerminalFocused(false)
                 host.session?.encodeFocus(TerminalFocusEvent(focused = false))

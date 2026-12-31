@@ -57,6 +57,7 @@ class TerminalScrollbarOverlayTest {
         val settings =
             SwingSettings.create { draft ->
                 draft.padding = SwingPadding(0, 4, 8, 10)
+                draft.alternateScreenPadding = null
             }
 
         assertTrue(

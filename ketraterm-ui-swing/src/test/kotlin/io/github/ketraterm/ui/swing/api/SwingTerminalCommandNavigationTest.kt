@@ -494,6 +494,7 @@ class SwingTerminalCommandNavigationTest {
             createComponent(settingsProvider = {
                 SwingSettings.create { draft ->
                     draft.padding = padding
+                    draft.shellIntegrationDecorationGutterWidth = 10
                 }
             })
 
@@ -628,6 +629,7 @@ class SwingTerminalCommandNavigationTest {
             createComponent(settingsProvider = {
                 SwingSettings.create { draft ->
                     draft.padding = padding
+                    draft.shellIntegrationDecorationGutterWidth = 10
                 }
             })
 
@@ -666,6 +668,7 @@ class SwingTerminalCommandNavigationTest {
             createComponent(settingsProvider = {
                 SwingSettings.create { draft ->
                     draft.padding = padding
+                    draft.shellIntegrationDecorationGutterWidth = 10
                 }
             })
 
@@ -922,6 +925,7 @@ class SwingTerminalCommandNavigationTest {
                 settingsProvider = {
                     SwingSettings.create { draft ->
                         draft.padding = padding
+                        draft.shellIntegrationDecorationGutterWidth = 10
                         draft.cursorBlinkMillis = 0
                         draft.useSystemFallbackFonts = false
                         draft.stickyCommandHeadersEnabled = stickyHeaders

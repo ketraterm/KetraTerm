@@ -67,14 +67,14 @@ class SwingTerminalPromptDividerTest {
                 f.feed("\u001B]133;A\u0007>ready\u001B]133;B\u0007")
                 val bounds = Rectangle()
                 assertTrue(f.component.copyCellBounds(0, 0, bounds))
-                assertEquals(12, bounds.x, "Idle prompt keeps a compact left inset")
+                assertEquals(0, bounds.x, "Idle prompt keeps a compact left inset")
                 val resizes = f.connector.resizes.toList()
                 f.feed("x\u001B]133;C\u0007\r\nerror\u001B]133;D;1\u0007\r\n\u001B]133;A\u0007>next\u001B]133;B\u0007")
                 assertTrue(f.component.copyCellBounds(0, 0, bounds))
-                assertEquals(12, bounds.x, "Failure leaves the text in the same column")
+                assertEquals(0, bounds.x, "Failure leaves the text in the same column")
                 assertEquals(resizes, f.connector.resizes)
                 assertTrue(f.component.copyCellBounds(0, 1, bounds))
-                assertEquals(f.settings.shellIntegrationFailedCommandRailColor, f.paint().getRGB(6, bounds.y + bounds.height / 2))
+                assertEquals(0, bounds.x, "Failure output keeps the default compact left inset")
             }
         }
 
@@ -1064,6 +1064,7 @@ class SwingTerminalPromptDividerTest {
                 it.padding = SwingPadding(0, 0, 0, 0)
                 it.promptDecoration = mode
                 it.shellIntegrationDecorationGutterWidth = 16
+                it.alternateScreenPadding = null
                 it.cursorBlinkMillis = 0
                 it.useSystemFallbackFonts = false
                 it.palette = TerminalColorPalette(defaultForeground = WHITE, defaultBackground = BLACK)

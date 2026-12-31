@@ -511,7 +511,7 @@ public class SwingSettings private constructor(
         public var shellIntegrationPromptDotDiameter: Int = source?.shellIntegrationPromptDotDiameter ?: 8
 
         /** Draft value for [SwingSettings.shellIntegrationDecorationGutterWidth]; validated when [build] is called. */
-        public var shellIntegrationDecorationGutterWidth: Int = source?.shellIntegrationDecorationGutterWidth ?: 10
+        public var shellIntegrationDecorationGutterWidth: Int = source?.shellIntegrationDecorationGutterWidth ?: 0
 
         /** Draft value for [SwingSettings.shellIntegrationFailedCommandRailsVisible]; validated when [build] is called. */
         public var shellIntegrationFailedCommandRailsVisible: Boolean = source?.shellIntegrationFailedCommandRailsVisible ?: true
@@ -524,14 +524,15 @@ public class SwingSettings private constructor(
         public var shellIntegrationFailedCommandRailWidth: Int = source?.shellIntegrationFailedCommandRailWidth ?: 3
 
         /** Draft value for [SwingSettings.padding]; validated when [build] is called. */
-        public var padding: SwingPadding = source?.padding ?: SwingPadding(4, 2, 4, 6)
+        public var padding: SwingPadding = source?.padding ?: SwingPadding(0, 0, 0, 0)
 
         /**
          * Explicit alternate padding, or null to balance the final [padding] and gutter at build time.
          * Automatic padding remains automatic when copied and follows the final primary padding
          * and gutter settings. Explicit padding remains fixed; set null to restore automatic padding.
          */
-        public var alternateScreenPadding: SwingPadding? = source?.alternateScreenPadding
+        public var alternateScreenPadding: SwingPadding? =
+            source?.alternateScreenPadding ?: SwingPadding(3, 0, 0, 0)
 
         /** Draft value for [SwingSettings.pasteControlPolicy]; validated when [build] is called. */
         public var pasteControlPolicy: PasteControlPolicy = source?.pasteControlPolicy ?: PasteControlPolicy.PRESERVE

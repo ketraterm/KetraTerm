@@ -735,6 +735,7 @@ class SwingTerminalScrollbackTest {
             SwingSettings.create { draft ->
                 draft.padding = SwingPadding(0, 40, 8, 8)
                 draft.shellIntegrationDecorationGutterWidth = 32
+                draft.alternateScreenPadding = null
             }
         val component = createComponent(settingsProvider = { settings })
 

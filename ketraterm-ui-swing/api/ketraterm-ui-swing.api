@@ -1,3 +1,10 @@
+public final class io/github/ketraterm/compat/KetraTermImeSupport {
+	public static fun getRequests (Ljava/awt/Component;)Ljava/awt/im/InputMethodRequests;
+	public static fun handle (Ljava/lang/Object;Ljava/awt/event/InputMethodEvent;)V
+	public static fun isComposing ()Z
+	public static fun resetComposing ()V
+}
+
 public final class io/github/ketraterm/ui/swing/api/CellSelection {
 	public fun <init> (IIIIZ)V
 	public synthetic fun <init> (IIIIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -306,6 +313,7 @@ public final class io/github/ketraterm/ui/swing/api/SwingTerminal : javax/swing/
 	public fun getAccessibleContext ()Ljavax/accessibility/AccessibleContext;
 	public final fun getHasShellSuggestionProvider ()Z
 	public final fun getInlineShellSuggestionPresentation ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun getInputMethodRequests ()Ljava/awt/im/InputMethodRequests;
 	public final fun getSearchState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun hideShellSuggestions ()V
 	public final fun isAutomaticShellSuggestionEligible ()Z

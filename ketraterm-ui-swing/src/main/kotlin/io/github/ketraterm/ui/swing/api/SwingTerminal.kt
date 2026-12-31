@@ -15,6 +15,7 @@
  */
 package io.github.ketraterm.ui.swing.api
 
+import io.github.ketraterm.compat.KetraTermImeSupport
 import io.github.ketraterm.host.HostPolicy
 import io.github.ketraterm.input.api.TerminalInputEncoder
 import io.github.ketraterm.input.event.TerminalKeyEvent
@@ -44,6 +45,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.awt.*
 import java.awt.event.*
+import java.awt.im.InputMethodRequests
 import java.beans.PropertyChangeListener
 import java.lang.Runnable
 import java.util.concurrent.CopyOnWriteArraySet
@@ -141,6 +143,9 @@ public class SwingTerminal
                     accessibleContext = it
                 }
             }
+
+        /** Returns the input method requests hook used for IME activation and candidate placement. */
+        override fun getInputMethodRequests(): InputMethodRequests = KetraTermImeSupport.getRequests(this)
 
         private fun <T> accessibilityOnEdt(action: () -> T): T {
             if (SwingUtilities.isEventDispatchThread()) return action()
@@ -1204,6 +1209,7 @@ public class SwingTerminal
             addInputMethodListener(
                 object : InputMethodListener {
                     override fun inputMethodTextChanged(event: InputMethodEvent) {
+                        KetraTermImeSupport.handle(this, event)
                         inputController.discardTypedKeyIdentity()
                         val text = event.text
                         inlineCompositionActive = text != null && text.endIndex - text.beginIndex > event.committedCharacterCount
@@ -1626,6 +1632,7 @@ public class SwingTerminal
         }
 
         override fun addNotify() {
+            enableInputMethods(true)
             super.addNotify()
             if (disposed) return
             terminalFocused = isFocusOwner
@@ -1645,6 +1652,7 @@ public class SwingTerminal
             terminalFocused = false
             cleanupSwingResources(
                 ::clearInlineShellSuggestion,
+                KetraTermImeSupport::resetComposing,
                 cursorTimer::stop,
                 visualBellController::stop,
                 viewportController::finishScroll,
@@ -2223,6 +2231,7 @@ public class SwingTerminal
             automaticSuggestionEligibilityRevision++
             cleanupSwingResources(
                 ::unbindOnEdt,
+                KetraTermImeSupport::resetComposing,
                 ::detachAncestorWindow,
                 cursorTimer::stop,
                 visualBellController::stop,

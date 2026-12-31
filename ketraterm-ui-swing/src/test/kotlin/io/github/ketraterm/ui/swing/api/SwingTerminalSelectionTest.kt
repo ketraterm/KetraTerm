@@ -561,6 +561,7 @@ class SwingTerminalSelectionTest {
         val settings =
             SwingSettings.create { draft ->
                 draft.padding = SwingPadding(0, 4, 0, 6)
+                draft.alternateScreenPadding = null
             }
         val component = createComponent(settingsProvider = { settings })
         session.start(columns = 3, rows = 1)
