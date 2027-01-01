@@ -1925,6 +1925,10 @@ public class SwingTerminal
         private var resizePreviewImage: java.awt.Image? = null
         private var resizePreviewExpiresAt = 0L
         private var resizePreviewTimer: Timer? = null
+        private var resizeFadeImage: java.awt.Image? = null
+        private var resizeFadeStart = 0L
+        private var resizeFadeDuration = 0L
+        private var resizeFadeTimer: Timer? = null
 
         override fun setBounds(
             x: Int,
@@ -1978,6 +1982,52 @@ public class SwingTerminal
             resizePreviewTimer = null
             resizePreviewImage = null
             resizePreviewExpiresAt = 0L
+            clearResizeFade()
+        }
+
+        private fun clearResizeFade() {
+            resizeFadeTimer?.stop()
+            resizeFadeTimer = null
+            resizeFadeImage = null
+            resizeFadeStart = 0L
+            resizeFadeDuration = 0L
+        }
+
+        private fun drawResizePreview(graphics: Graphics, preview: java.awt.Image, alpha: Float) {
+            val g = graphics.create() as Graphics2D
+            try {
+                if (alpha < 1f) {
+                    g.composite = java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha)
+                } else {
+                    g.color = Color(16, 16, 16)
+                    g.fillRect(0, 0, width, height)
+                }
+                // Keep the input area (bottom) visible when the height shrinks.
+                val previewHeight = preview.getHeight(null).takeIf { it > 0 } ?: height
+                val y = if (height < previewHeight) height - previewHeight else 0
+                g.drawImage(preview, 0, y, null)
+            } finally {
+                g.dispose()
+            }
+        }
+
+        private fun beginResizeFade(preview: java.awt.Image) {
+            resizeFadeImage = preview
+            resizeFadeStart = System.currentTimeMillis()
+            resizeFadeDuration = 120L
+            resizeFadeTimer?.stop()
+            resizeFadeTimer =
+                Timer(16) { event ->
+                    repaint()
+                    if (System.currentTimeMillis() - resizeFadeStart >= resizeFadeDuration) {
+                        clearResizeFade()
+                        repaint()
+                        (event.source as? Timer)?.stop()
+                    }
+                }.also {
+                    it.isRepeats = true
+                    it.start()
+                }
         }
 
         private fun renderCacheHasContent(): Boolean {
@@ -2000,21 +2050,24 @@ public class SwingTerminal
             val preview = resizePreviewImage
             if (preview != null) {
                 if (System.currentTimeMillis() < resizePreviewExpiresAt) {
-                    val g = graphics.create() as Graphics2D
-                    try {
-                        g.color = Color(16, 16, 16)
-                        g.fillRect(0, 0, width, height)
-                        // Draw the previous frame unscaled (clipped by the new bounds) so the
-                        // brief pre-redraw window is a crop instead of a stretched screenshot.
-                        g.drawImage(preview, 0, 0, null)
-                    } finally {
-                        g.dispose()
-                    }
+                    // Draw the previous frame unscaled (clipped by the new bounds) so the
+                    // brief pre-redraw window is a crop instead of a stretched screenshot.
+                    drawResizePreview(graphics, preview, 1f)
                     return
                 }
                 resizePreviewImage = null
             }
             paintTerminalContent(graphics)
+            val fade = resizeFadeImage
+            if (fade != null) {
+                val elapsed = System.currentTimeMillis() - resizeFadeStart
+                if (elapsed >= resizeFadeDuration || resizeFadeDuration <= 0L) {
+                    clearResizeFade()
+                } else {
+                    val alpha = (1f - elapsed.toFloat() / resizeFadeDuration).coerceIn(0f, 1f)
+                    drawResizePreview(graphics, fade, alpha)
+                }
+            }
         }
 
         private fun paintTerminalContent(graphics: Graphics) {
@@ -4751,9 +4804,13 @@ public class SwingTerminal
                 if (!isResizePublicationPending()) {
                     renderFrameController.handlePublishedFrame()
                     // End the resize preview as soon as a redrawn frame with content arrives.
-                    val previewActive = resizePreviewImage != null
-                    if (previewActive && renderCacheHasContent()) {
-                        clearResizePreview()
+                    val preview = resizePreviewImage
+                    if (preview != null && renderCacheHasContent()) {
+                        resizePreviewTimer?.stop()
+                        resizePreviewTimer = null
+                        resizePreviewImage = null
+                        resizePreviewExpiresAt = 0L
+                        beginResizeFade(preview)
                         repaint()
                     }
                 }
