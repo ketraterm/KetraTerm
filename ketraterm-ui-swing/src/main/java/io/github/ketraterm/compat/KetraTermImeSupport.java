@@ -244,9 +244,7 @@ public final class KetraTermImeSupport {
                 log("submit: terminal null");
                 return;
             }
-            Field sessionField = terminal.getClass().getDeclaredField("session");
-            sessionField.setAccessible(true);
-            Object session = sessionField.get(terminal);
+            Object session = field(terminal, "session");
             if (session == null) {
                 log("submit: session null");
                 return;
