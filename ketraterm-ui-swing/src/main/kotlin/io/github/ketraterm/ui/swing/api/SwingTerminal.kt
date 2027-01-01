@@ -94,7 +94,7 @@ import kotlin.math.floor
  * @param settingsProvider provider for immutable settings snapshots.
  * @param hostServices host-provided non-render services.
  */
-public class SwingTerminal
+public open class SwingTerminal
     internal constructor(
         private val settingsProvider: SwingSettingsProvider,
         private val hostServices: SwingHostServices,
