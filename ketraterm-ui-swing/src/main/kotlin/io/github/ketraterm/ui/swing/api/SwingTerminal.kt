@@ -1956,7 +1956,7 @@ public class SwingTerminal
                     g.dispose()
                 }
                 resizePreviewImage = image
-                val graceMs = 220L
+                val graceMs = 800L
                 resizePreviewExpiresAt = System.currentTimeMillis() + graceMs
                 resizePreviewTimer?.stop()
                 resizePreviewTimer =
@@ -1978,6 +1978,21 @@ public class SwingTerminal
             resizePreviewTimer = null
             resizePreviewImage = null
             resizePreviewExpiresAt = 0L
+        }
+
+        private fun renderCacheHasContent(): Boolean {
+            val cache = renderCache
+            if (!cache.hasFrame) return false
+            val rows = cache.rows
+            val columns = cache.columns
+            if (rows <= 0 || columns <= 0) return false
+            for (row in 0 until rows) {
+                val offset = cache.rowOffset(row)
+                for (column in 0 until columns) {
+                    if (cache.flags[offset + column] and TerminalRenderCellFlags.EMPTY == 0) return true
+                }
+            }
+            return false
         }
 
         override fun paintComponent(graphics: Graphics) {
@@ -4733,7 +4748,15 @@ public class SwingTerminal
 
         private fun handlePublishedFrameOnEdt() =
             synchronized(resizePublicationLock) {
-                if (!isResizePublicationPending()) renderFrameController.handlePublishedFrame()
+                if (!isResizePublicationPending()) {
+                    renderFrameController.handlePublishedFrame()
+                    // End the resize preview as soon as a redrawn frame with content arrives.
+                    val previewActive = resizePreviewImage != null
+                    if (previewActive && renderCacheHasContent()) {
+                        clearResizePreview()
+                        repaint()
+                    }
+                }
             }
 
         // A pre-resize publication must not replace the newly installed history baseline.
