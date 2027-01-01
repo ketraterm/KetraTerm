@@ -1956,7 +1956,7 @@ public class SwingTerminal
                     g.dispose()
                 }
                 resizePreviewImage = image
-                val graceMs = 450L
+                val graceMs = 220L
                 resizePreviewExpiresAt = System.currentTimeMillis() + graceMs
                 resizePreviewTimer?.stop()
                 resizePreviewTimer =
@@ -1989,7 +1989,9 @@ public class SwingTerminal
                     try {
                         g.color = Color(16, 16, 16)
                         g.fillRect(0, 0, width, height)
-                        g.drawImage(preview, 0, 0, width, height, null)
+                        // Draw the previous frame unscaled (clipped by the new bounds) so the
+                        // brief pre-redraw window is a crop instead of a stretched screenshot.
+                        g.drawImage(preview, 0, 0, null)
                     } finally {
                         g.dispose()
                     }
