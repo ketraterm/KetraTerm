@@ -15,7 +15,11 @@
  */
 package io.github.ketraterm.compat;
 
+import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.event.InputMethodEvent;
@@ -29,11 +33,15 @@ import java.nio.file.StandardOpenOption;
 import java.text.AttributedCharacterIterator;
 import java.text.AttributedString;
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.awt.font.TextHitInfo;
 import java.awt.im.InputMethodRequests;
+import javax.swing.BorderFactory;
+import javax.swing.JLabel;
+import javax.swing.SwingConstants;
 
 /**
  * Minimal compatibility patches for KetraTerm on macOS:
@@ -44,6 +52,7 @@ import java.awt.im.InputMethodRequests;
  */
 public final class KetraTermImeSupport {
     private static final Map<Component, InputMethodRequests> REQUESTS = new WeakHashMap<>();
+    private static final Map<Component, JLabel> PREEDIT = new WeakHashMap<>();
     private static final Path LOG_FILE = Paths.get(System.getProperty("user.home", "/tmp"),
             "Library", "Logs", "opencode-ketraterm-ime.log");
     private static volatile boolean composing = false;
@@ -57,6 +66,7 @@ public final class KetraTermImeSupport {
     /** Clears composition state when input focus or the terminal component goes away. */
     public static void resetComposing() {
         composing = false;
+        hideAllPreedit();
     }
 
     /** Returns the InputMethodRequests implementation installed on SwingTerminal. */
@@ -73,6 +83,7 @@ public final class KetraTermImeSupport {
 
     public static void handle(Object listener, InputMethodEvent event) {
         try {
+            Component terminal = terminalOf(listener);
             AttributedCharacterIterator text = event.getText();
             int committed = event.getCommittedCharacterCount();
             int begin = text == null ? 0 : text.getBeginIndex();
@@ -82,6 +93,17 @@ public final class KetraTermImeSupport {
             if (wasComposing != composing) {
                 log("compose=" + composing + " len=" + (end - begin) + " committed=" + committed);
             }
+            // Show the uncommitted composition (preedit) text at the terminal cursor, like a
+            // normal text field would while the IME candidate window is open.
+            StringBuilder preedit = new StringBuilder();
+            if (text != null) {
+                int preeditStart = begin + Math.max(0, Math.min(committed, end - begin));
+                for (int i = preeditStart; i < end; i++) {
+                    text.setIndex(i);
+                    preedit.append(text.current());
+                }
+            }
+            updatePreedit(terminal, preedit.toString());
             if (text == null || committed <= 0) return;
             int committedEnd = Math.min(end, begin + committed);
             if (committedEnd <= begin) return;
@@ -93,9 +115,123 @@ public final class KetraTermImeSupport {
             if (sb.length() > 0) {
                 log("commit len=" + sb.length());
                 submit(listener, sb.toString());
+                updatePreedit(terminal, "");
             }
         } catch (Throwable t) {
             log("handle error: " + t);
+        }
+    }
+
+    private static Component terminalOf(Object listener) {
+        try {
+            Class<?> type = listener.getClass();
+            while (type != null) {
+                try {
+                    Field field = type.getDeclaredField("this$0");
+                    field.setAccessible(true);
+                    Object terminal = field.get(listener);
+                    return terminal instanceof Component ? (Component) terminal : null;
+                } catch (NoSuchFieldException ignored) {
+                    type = type.getSuperclass();
+                }
+            }
+        } catch (Throwable ignored) {
+            // Best effort.
+        }
+        return null;
+    }
+
+    private static void updatePreedit(Component terminal, String text) {
+        if (terminal == null) return;
+        try {
+            if (text == null || text.isEmpty()) {
+                hidePreedit(terminal);
+                return;
+            }
+            JLabel label = PREEDIT.get(terminal);
+            if (label == null) {
+                label = new PreeditLabel();
+                PREEDIT.put(terminal, label);
+                if (terminal instanceof Container) {
+                    ((Container) terminal).add(label);
+                }
+            }
+            label.setFont(terminal.getFont());
+            Color foreground = terminal.getForeground();
+            Color background = terminal.getBackground();
+            label.setForeground(foreground != null ? foreground : Color.WHITE);
+            label.setBackground(lighter(background != null ? background : new Color(0x101010)));
+            label.setText(text);
+            label.setFocusable(false);
+            FontMetrics metrics = label.getFontMetrics(label.getFont());
+            int padX = 6;
+            int padY = 3;
+            int width = metrics.stringWidth(text) + padX * 2;
+            int height = metrics.getHeight() + padY * 2;
+            Rectangle cell = cursorCellRect(terminal);
+            int x = cell != null ? cell.x : 0;
+            int y = cell != null ? cell.y : Math.max(0, terminal.getHeight() - height);
+            if (terminal.getWidth() > 0 && x + width > terminal.getWidth()) {
+                x = Math.max(0, terminal.getWidth() - width);
+            }
+            if (terminal.getHeight() > 0 && y + height > terminal.getHeight()) {
+                y = Math.max(0, y - height);
+            }
+            label.setBounds(x, y, width, height);
+            label.setVisible(true);
+            label.repaint();
+            terminal.repaint(x, y, width, height);
+        } catch (Throwable t) {
+            log("preedit error: " + t);
+        }
+    }
+
+    private static void hidePreedit(Component terminal) {
+        try {
+            JLabel label = PREEDIT.get(terminal);
+            if (label != null) {
+                label.setVisible(false);
+                if (terminal != null) {
+                    Rectangle bounds = label.getBounds();
+                    terminal.repaint(bounds.x, bounds.y, bounds.width, bounds.height);
+                }
+            }
+        } catch (Throwable ignored) {
+            // Best effort.
+        }
+    }
+
+    private static void hideAllPreedit() {
+        for (Component terminal : new ArrayList<>(PREEDIT.keySet())) {
+            hidePreedit(terminal);
+        }
+    }
+
+    private static Color lighter(Color color) {
+        return new Color(
+                Math.min(255, color.getRed() + 40),
+                Math.min(255, color.getGreen() + 40),
+                Math.min(255, color.getBlue() + 40),
+                color.getAlpha());
+    }
+
+    private static final class PreeditLabel extends JLabel {
+        PreeditLabel() {
+            super();
+            setOpaque(true);
+            setHorizontalAlignment(SwingConstants.LEFT);
+            setVerticalAlignment(SwingConstants.CENTER);
+            setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Color foreground = getForeground();
+            if (foreground == null) return;
+            g.setColor(foreground);
+            int y = getHeight() - 3;
+            g.drawLine(4, Math.max(1, y), Math.max(4, getWidth() - 4), Math.max(1, y));
         }
     }
 
@@ -150,8 +286,8 @@ public final class KetraTermImeSupport {
         }
     }
 
-    /** Computes the screen rectangle of the terminal cursor cell so macOS places the candidate window there. */
-    private static Rectangle terminalCaretRectangle(Component component) {
+    /** Relative rectangle of the terminal cursor cell inside the component. */
+    private static Rectangle cursorCellRect(Component component) {
         try {
             Object cache = field(component, "renderCache");
             Object metrics = field(component, "metrics");
@@ -181,12 +317,24 @@ public final class KetraTermImeSupport {
                     // Fall back to zero padding.
                 }
             }
+            return new Rectangle(paddingLeft + col * cellWidth, paddingTop + row * cellHeight, cellWidth, cellHeight);
+        } catch (Throwable t) {
+            log("caret error: " + t);
+            return null;
+        }
+    }
+
+    /** Computes the screen rectangle of the terminal cursor cell so macOS places the candidate window there. */
+    private static Rectangle terminalCaretRectangle(Component component) {
+        try {
+            Rectangle relative = cursorCellRect(component);
+            if (relative == null) return null;
             Point location = component.getLocationOnScreen();
-            int x = location.x + paddingLeft + col * cellWidth;
-            int y = location.y + paddingTop + row * cellHeight;
-            //log("caret col=" + col + " row=" + row + " cell=" + cellWidth + "x" + cellHeight
-            //        + " pad=" + paddingLeft + "," + paddingTop + " screen=" + x + "," + y);
-            return new Rectangle(x, y, cellWidth, cellHeight);
+            return new Rectangle(
+                    location.x + relative.x,
+                    location.y + relative.y,
+                    relative.width,
+                    relative.height);
         } catch (Throwable t) {
             log("caret error: " + t);
             return null;
