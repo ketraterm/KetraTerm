@@ -1929,6 +1929,7 @@ public class SwingTerminal
         private var resizeFadeStart = 0L
         private var resizeFadeDuration = 0L
         private var resizeFadeTimer: Timer? = null
+        private var resizeContentSettleTimer: Timer? = null
 
         override fun setBounds(
             x: Int,
@@ -1982,6 +1983,8 @@ public class SwingTerminal
             resizePreviewTimer = null
             resizePreviewImage = null
             resizePreviewExpiresAt = 0L
+            resizeContentSettleTimer?.stop()
+            resizeContentSettleTimer = null
             clearResizeFade()
         }
 
@@ -1999,7 +2002,9 @@ public class SwingTerminal
                 if (alpha < 1f) {
                     g.composite = java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha)
                 } else {
-                    g.color = Color(16, 16, 16)
+                    // Match the terminal's own background so newly exposed area does not flash a
+                    // different dark shade while the TUI redraws at the larger size.
+                    g.color = Color(settings.palette.defaultBackground, true)
                     g.fillRect(0, 0, width, height)
                 }
                 // Keep the input area (bottom) visible when the height shrinks.
@@ -2056,6 +2061,16 @@ public class SwingTerminal
                     return
                 }
                 resizePreviewImage = null
+                resizePreviewExpiresAt = 0L
+                resizePreviewTimer?.stop()
+                resizePreviewTimer = null
+                resizeContentSettleTimer?.stop()
+                resizeContentSettleTimer = null
+                if (renderCacheHasContent()) {
+                    // Fallback after the preview deadline: still ease into the live frame
+                    // instead of snapping when content is already available.
+                    beginResizeFade(preview)
+                }
             }
             paintTerminalContent(graphics)
             val fade = resizeFadeImage
@@ -4805,13 +4820,32 @@ public class SwingTerminal
                     renderFrameController.handlePublishedFrame()
                     // End the resize preview as soon as a redrawn frame with content arrives.
                     val preview = resizePreviewImage
-                    if (preview != null && renderCacheHasContent()) {
-                        resizePreviewTimer?.stop()
-                        resizePreviewTimer = null
-                        resizePreviewImage = null
-                        resizePreviewExpiresAt = 0L
-                        beginResizeFade(preview)
-                        repaint()
+                    if (preview != null) {
+                        if (renderCacheHasContent()) {
+                            // Debounce until the TUI redraw burst settles so the fade never starts
+                            // on a partial frame (which could flash for one frame).
+                            resizeContentSettleTimer?.stop()
+                            resizeContentSettleTimer =
+                                Timer(90) {
+                                    resizeContentSettleTimer = null
+                                    val current = resizePreviewImage
+                                    if (current != null && renderCacheHasContent()) {
+                                        resizePreviewTimer?.stop()
+                                        resizePreviewTimer = null
+                                        resizePreviewImage = null
+                                        resizePreviewExpiresAt = 0L
+                                        beginResizeFade(current)
+                                        repaint()
+                                    }
+                                }.also {
+                                    it.isRepeats = false
+                                    it.start()
+                                }
+                        } else {
+                            // A clear-screen frame arrived while redrawing: stay on the preview.
+                            resizeContentSettleTimer?.stop()
+                            resizeContentSettleTimer = null
+                        }
                     }
                 }
             }
