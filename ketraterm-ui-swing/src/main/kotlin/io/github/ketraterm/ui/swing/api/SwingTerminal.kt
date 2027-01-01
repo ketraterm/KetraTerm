@@ -1653,6 +1653,7 @@ public class SwingTerminal
             cleanupSwingResources(
                 ::clearInlineShellSuggestion,
                 KetraTermImeSupport::resetComposing,
+                ::clearResizePreview,
                 cursorTimer::stop,
                 visualBellController::stop,
                 viewportController::finishScroll,
@@ -1921,9 +1922,85 @@ public class SwingTerminal
             suggestionKeymap = keymap
         }
 
+        private var resizePreviewImage: java.awt.Image? = null
+        private var resizePreviewExpiresAt = 0L
+        private var resizePreviewTimer: Timer? = null
+
+        override fun setBounds(
+            x: Int,
+            y: Int,
+            width: Int,
+            height: Int,
+        ) {
+            if ((width != this.width || height != this.height) && this.width > 0 && this.height > 0) {
+                captureResizePreview()
+            }
+            super.setBounds(x, y, width, height)
+        }
+
+        /**
+         * Saves the last painted frame so a resize (splitting/closing tool windows) shows a
+         * stretched preview instead of a blank terminal while the TUI redraws at the new size.
+         */
+        private fun captureResizePreview() {
+            try {
+                if (disposed || !renderCache.hasFrame) return
+                val w = width
+                val h = height
+                if (w <= 0 || h <= 0) return
+                val image = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+                val g = image.createGraphics()
+                try {
+                    paintTerminalContent(g)
+                } finally {
+                    g.dispose()
+                }
+                resizePreviewImage = image
+                val graceMs = 450L
+                resizePreviewExpiresAt = System.currentTimeMillis() + graceMs
+                resizePreviewTimer?.stop()
+                resizePreviewTimer =
+                    Timer(graceMs.toInt()) {
+                        resizePreviewImage = null
+                        resizePreviewExpiresAt = 0L
+                        repaint()
+                    }.also {
+                        it.isRepeats = false
+                        it.start()
+                    }
+            } catch (_: Throwable) {
+                // Preview is best-effort; live painting still works without it.
+            }
+        }
+
+        private fun clearResizePreview() {
+            resizePreviewTimer?.stop()
+            resizePreviewTimer = null
+            resizePreviewImage = null
+            resizePreviewExpiresAt = 0L
+        }
+
         override fun paintComponent(graphics: Graphics) {
             super.paintComponent(graphics)
+            val preview = resizePreviewImage
+            if (preview != null) {
+                if (System.currentTimeMillis() < resizePreviewExpiresAt) {
+                    val g = graphics.create() as Graphics2D
+                    try {
+                        g.color = Color(16, 16, 16)
+                        g.fillRect(0, 0, width, height)
+                        g.drawImage(preview, 0, 0, width, height, null)
+                    } finally {
+                        g.dispose()
+                    }
+                    return
+                }
+                resizePreviewImage = null
+            }
+            paintTerminalContent(graphics)
+        }
 
+        private fun paintTerminalContent(graphics: Graphics) {
             val inline =
                 inlineShellSuggestion?.takeIf {
                     val valid =
