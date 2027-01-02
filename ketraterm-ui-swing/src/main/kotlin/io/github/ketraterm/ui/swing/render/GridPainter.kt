@@ -29,6 +29,7 @@ import io.github.ketraterm.ui.swing.search.TerminalSearchViewportHighlights
 import io.github.ketraterm.ui.swing.settings.SwingMetrics
 import io.github.ketraterm.ui.swing.settings.SwingSettings
 import io.github.ketraterm.ui.swing.settings.SwingTerminalChrome
+import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
 import java.awt.Rectangle
@@ -73,15 +74,16 @@ internal class GridPainter(
     fun updateRegisteredGlyphs(glyphs: TerminalRenderGlyphs): Boolean = textPainter.updateRegisteredGlyphs(glyphs)
 
     /**
-     * Clears [width] x [height] with the terminal default background.
+     * Clears [width] x [height] with a solid dark background.
      */
     fun clear(
         g: Graphics2D,
-        palette: TerminalColorPalette,
+        @Suppress("UNUSED_PARAMETER") palette: TerminalColorPalette,
         width: Int,
         height: Int,
     ) {
-        backgroundPainter.clear(g, palette, width, height)
+        g.color = Color(16, 16, 16)
+        g.fillRect(0, 0, width, height)
     }
 
     /**

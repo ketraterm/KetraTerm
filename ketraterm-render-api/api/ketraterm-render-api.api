@@ -147,6 +147,7 @@ public abstract interface class io/github/ketraterm/render/api/TerminalRenderFra
 	public fun copyTextLine (I[II[IILio/github/ketraterm/render/api/TerminalRenderClusterDataSink;)V
 	public static synthetic fun copyTextLine$default (Lio/github/ketraterm/render/api/TerminalRenderFrame;I[II[IILio/github/ketraterm/render/api/TerminalRenderClusterDataSink;ILjava/lang/Object;)V
 	public abstract fun getActiveBuffer ()Lio/github/ketraterm/render/api/TerminalRenderBufferKind;
+	public fun getBufferPhase ()J
 	public abstract fun getColumns ()I
 	public fun getContentGeneration ()J
 	public abstract fun getCursor ()Lio/github/ketraterm/render/api/TerminalRenderCursor;
@@ -159,9 +160,13 @@ public abstract interface class io/github/ketraterm/render/api/TerminalRenderFra
 	public fun getHistorySize ()I
 	public fun getOutputEndAbsoluteRow ()J
 	public fun getPalette ()Lio/github/ketraterm/render/api/TerminalColorPalette;
+	public fun getResizeCleared ()Z
+	public fun getResizeSequence ()J
 	public abstract fun getRows ()I
 	public fun getScrollbackOffset ()I
 	public abstract fun getStructureGeneration ()J
+	public fun getTerminalColumns ()I
+	public fun getTerminalRows ()I
 	public abstract fun lineGeneration (I)J
 	public fun lineId (I)J
 	public abstract fun lineWrapped (I)Z
@@ -173,6 +178,7 @@ public final class io/github/ketraterm/render/api/TerminalRenderFrame$DefaultImp
 	public static synthetic fun copyLine$default (Lio/github/ketraterm/render/api/TerminalRenderFrame;I[II[JI[II[JI[IILio/github/ketraterm/render/api/TerminalRenderClusterSink;Lio/github/ketraterm/render/api/TerminalRenderClusterDataSink;ILjava/lang/Object;)V
 	public static fun copyTextLine (Lio/github/ketraterm/render/api/TerminalRenderFrame;I[II[IILio/github/ketraterm/render/api/TerminalRenderClusterDataSink;)V
 	public static synthetic fun copyTextLine$default (Lio/github/ketraterm/render/api/TerminalRenderFrame;I[II[IILio/github/ketraterm/render/api/TerminalRenderClusterDataSink;ILjava/lang/Object;)V
+	public static fun getBufferPhase (Lio/github/ketraterm/render/api/TerminalRenderFrame;)J
 	public static fun getContentGeneration (Lio/github/ketraterm/render/api/TerminalRenderFrame;)J
 	public static fun getCursorPendingWrap (Lio/github/ketraterm/render/api/TerminalRenderFrame;)Z
 	public static fun getDiscardedCount (Lio/github/ketraterm/render/api/TerminalRenderFrame;)J
@@ -182,7 +188,11 @@ public final class io/github/ketraterm/render/api/TerminalRenderFrame$DefaultImp
 	public static fun getHistorySize (Lio/github/ketraterm/render/api/TerminalRenderFrame;)I
 	public static fun getOutputEndAbsoluteRow (Lio/github/ketraterm/render/api/TerminalRenderFrame;)J
 	public static fun getPalette (Lio/github/ketraterm/render/api/TerminalRenderFrame;)Lio/github/ketraterm/render/api/TerminalColorPalette;
+	public static fun getResizeCleared (Lio/github/ketraterm/render/api/TerminalRenderFrame;)Z
+	public static fun getResizeSequence (Lio/github/ketraterm/render/api/TerminalRenderFrame;)J
 	public static fun getScrollbackOffset (Lio/github/ketraterm/render/api/TerminalRenderFrame;)I
+	public static fun getTerminalColumns (Lio/github/ketraterm/render/api/TerminalRenderFrame;)I
+	public static fun getTerminalRows (Lio/github/ketraterm/render/api/TerminalRenderFrame;)I
 	public static fun lineId (Lio/github/ketraterm/render/api/TerminalRenderFrame;I)J
 }
 

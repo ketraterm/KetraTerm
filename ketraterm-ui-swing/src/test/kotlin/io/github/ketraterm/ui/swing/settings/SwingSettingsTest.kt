@@ -63,9 +63,15 @@ class SwingSettingsTest {
     @Test
     fun `automatic alternate padding follows copied settings while explicit padding stays fixed`() {
         val original = SwingSettings()
-        assertEquals(SwingPadding(4, 9, 4, 9), original.alternateScreenPadding)
+        assertEquals(SwingPadding(3, 0, 0, 0), original.alternateScreenPadding)
         val changed = original.copy { it.padding = SwingPadding(4, 20, 4, 6) }
-        assertEquals(SwingPadding(4, 18, 4, 18), changed.alternateScreenPadding)
+        assertEquals(SwingPadding(3, 0, 0, 0), changed.alternateScreenPadding)
+        val automaticChanged =
+            SwingSettings.create {
+                it.padding = SwingPadding(4, 20, 4, 6)
+                it.alternateScreenPadding = null
+            }
+        assertEquals(SwingPadding(4, 13, 4, 13), automaticChanged.alternateScreenPadding)
         val draft = original.toBuilder()
         draft.padding = changed.padding
         assertEquals(changed, draft.build())
@@ -77,7 +83,7 @@ class SwingSettingsTest {
         assertEquals(SwingPadding(4, 23, 4, 23), automatic.alternateScreenPadding)
         val undecorated = automatic.copy { it.promptDecoration = SwingPromptDecoration.NONE }
         assertEquals(SwingPadding(4, 13, 4, 13), undecorated.alternateScreenPadding)
-        assertEquals(SwingPadding(4, 9, 4, 9), original.alternateScreenPadding)
+        assertEquals(SwingPadding(3, 0, 0, 0), original.alternateScreenPadding)
     }
 
     @Test
@@ -328,16 +334,7 @@ class SwingSettingsTest {
             assertEquals(settings, settings.copy {})
             assertEquals(settings.hashCode(), settings.copy {}.hashCode())
             assertNotEquals(initial, settings)
-            assertEquals(
-                if (mode ==
-                    SwingPromptDecoration.NONE
-                ) {
-                    0
-                } else {
-                    10
-                },
-                chrome.promptDecorationGutterWidth(settings, TerminalRenderBufferKind.PRIMARY),
-            )
+            assertEquals(0, chrome.promptDecorationGutterWidth(settings, TerminalRenderBufferKind.PRIMARY))
             assertEquals(
                 chrome.horizontalInset(settings, TerminalRenderBufferKind.PRIMARY),
                 chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE),
@@ -351,6 +348,8 @@ class SwingSettingsTest {
             SwingSettings.create {
                 it.promptDecoration = SwingPromptDecoration.DIVIDER
                 it.padding = SwingPadding(0, 0, 0, 0)
+                it.shellIntegrationDecorationGutterWidth = 10
+                it.alternateScreenPadding = null
             }
         assertEquals(10, chrome.left(compact, TerminalRenderBufferKind.PRIMARY))
         assertEquals(10, chrome.horizontalInset(compact, TerminalRenderBufferKind.PRIMARY))
@@ -393,7 +392,11 @@ class SwingSettingsTest {
     @Test
     fun `unavailable gutter removes automatic alternate margin and preserves explicit padding`() {
         val unavailableChrome = SwingTerminalChrome().apply { promptDecorationsAvailable = false }
-        val automatic = SwingSettings.create { it.padding = SwingPadding(2, 4, 3, 6) }
+        val automatic =
+            SwingSettings.create {
+                it.padding = SwingPadding(2, 4, 3, 6)
+                it.alternateScreenPadding = null
+            }
         assertEquals(4, unavailableChrome.left(automatic, TerminalRenderBufferKind.PRIMARY))
         assertEquals(0, unavailableChrome.promptDecorationGutterWidth(automatic, TerminalRenderBufferKind.PRIMARY))
         assertEquals(10, unavailableChrome.horizontalInset(automatic, TerminalRenderBufferKind.ALTERNATE))
@@ -406,7 +409,11 @@ class SwingSettingsTest {
     @ValueSource(booleans = [false, true])
     fun `alternate grid centering uses actual cells without changing resize insets`(metadataAvailable: Boolean) {
         val chrome = SwingTerminalChrome().apply { promptDecorationsAvailable = metadataAvailable }
-        val settings = SwingSettings.create { it.padding = SwingPadding(2, 4, 3, 6) }
+        val settings =
+            SwingSettings.create {
+                it.padding = SwingPadding(2, 4, 3, 6)
+                it.alternateScreenPadding = null
+            }
         val metrics = SwingMetrics(8, 16, 12, 13, 8, 0, 1)
         val horizontalInset = chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE)
         assertTrue(chrome.updateLayout(settings, metrics, 107, 73, 10, 3))
@@ -417,7 +424,7 @@ class SwingSettingsTest {
         assertEquals(horizontalInset, chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE))
         assertEquals(5, chrome.verticalInset(settings, TerminalRenderBufferKind.ALTERNATE))
         assertFalse(chrome.updateLayout(settings, metrics, 107, 73, 10, 3))
-        assertEquals(4 + if (metadataAvailable) 10 else 0, chrome.left(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(4, chrome.left(settings, TerminalRenderBufferKind.PRIMARY))
         assertEquals(2, chrome.top(settings, TerminalRenderBufferKind.PRIMARY))
     }
 
@@ -425,7 +432,11 @@ class SwingSettingsTest {
     fun `explicit alternate padding and oversized grids retain bounded clipping margins`() {
         val chrome = SwingTerminalChrome().apply { promptDecorationsAvailable = false }
         val metrics = SwingMetrics(8, 16, 12, 13, 8, 0, 1)
-        val automatic = SwingSettings.create { it.padding = SwingPadding(2, 4, 3, 6) }
+        val automatic =
+            SwingSettings.create {
+                it.padding = SwingPadding(2, 4, 3, 6)
+                it.alternateScreenPadding = null
+            }
         chrome.updateLayout(automatic, metrics, 1, 1, Int.MAX_VALUE, Int.MAX_VALUE)
         assertEquals(5, chrome.left(automatic, TerminalRenderBufferKind.ALTERNATE))
         assertEquals(5, chrome.right(automatic, TerminalRenderBufferKind.ALTERNATE))
@@ -639,7 +650,7 @@ class SwingSettingsTest {
         builder.columns = 120
         assertEquals(80, original.columns)
         assertEquals(1, original.fallbackFonts.size)
-        assertEquals(SwingPadding(1, 7, 3, 7), original.alternateScreenPadding)
+        assertEquals(SwingPadding(3, 0, 0, 0), original.alternateScreenPadding)
         assertFailsWith<IllegalArgumentException> { original.copy { it.lineHeight = Float.NaN } }
         assertEquals(1f, original.lineHeight)
         val updated = original.copy { it.lineHeight = 1.25f }
@@ -746,10 +757,10 @@ class SwingSettingsTest {
 
         assertFalse(cache.update(settings.font, settings.fallbackFonts, settings.useSystemFallbackFonts))
         assertSame(missingGlyphFont, cache.fontForCodePoint(0x10FFFF, Font.PLAIN))
-        assertEquals(18, chrome.horizontalInset(settings, TerminalRenderBufferKind.PRIMARY))
-        assertEquals(8, chrome.verticalInset(settings, TerminalRenderBufferKind.PRIMARY))
-        assertEquals(18, chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE))
-        assertEquals(8, chrome.verticalInset(settings, TerminalRenderBufferKind.ALTERNATE))
+        assertEquals(0, chrome.horizontalInset(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(0, chrome.verticalInset(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(0, chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE))
+        assertEquals(3, chrome.verticalInset(settings, TerminalRenderBufferKind.ALTERNATE))
     }
 
     @Test
@@ -806,10 +817,10 @@ class SwingSettingsTest {
 
         assertEquals(listOf(originalFont), settings.fallbackFonts)
         assertEquals(listOf(replacementFont), copy.fallbackFonts)
-        assertEquals(SwingPadding(4, 2, 4, 6), settings.padding)
-        assertEquals(SwingPadding(4, 12, 4, 6), copy.padding)
-        assertEquals(SwingPadding(4, 9, 4, 9), settings.alternateScreenPadding)
-        assertEquals(SwingPadding(4, 9, 9, 9), copy.alternateScreenPadding)
+        assertEquals(SwingPadding(0, 0, 0, 0), settings.padding)
+        assertEquals(SwingPadding(0, 12, 0, 0), copy.padding)
+        assertEquals(SwingPadding(3, 0, 0, 0), settings.alternateScreenPadding)
+        assertEquals(SwingPadding(3, 0, 9, 0), copy.alternateScreenPadding)
         assertEquals(settings.font, copy.font)
         assertTrue(settings != copy)
     }
@@ -939,15 +950,15 @@ class SwingSettingsTest {
         assertEquals(0x8CFFFFFF.toInt(), settings.shellIntegrationPromptDotColor)
         assertEquals(0xFFE74856.toInt(), settings.shellIntegrationFailedPromptDotColor)
         assertEquals(8, settings.shellIntegrationPromptDotDiameter)
-        assertEquals(10, settings.shellIntegrationDecorationGutterWidth)
+        assertEquals(0, settings.shellIntegrationDecorationGutterWidth)
         assertEquals(true, settings.shellIntegrationFailedCommandRailsVisible)
         assertEquals(0xFFE74856.toInt(), settings.shellIntegrationFailedCommandRailColor)
         assertEquals(3, settings.shellIntegrationFailedCommandRailWidth)
-        assertEquals(SwingPadding(4, 2, 4, 6), settings.padding)
-        assertEquals(SwingPadding(4, 9, 4, 9), settings.alternateScreenPadding)
-        assertEquals(4, settings.padding.top)
-        assertEquals(2, settings.padding.left)
-        assertEquals(4, settings.padding.bottom)
+        assertEquals(SwingPadding(0, 0, 0, 0), settings.padding)
+        assertEquals(SwingPadding(3, 0, 0, 0), settings.alternateScreenPadding)
+        assertEquals(0, settings.padding.top)
+        assertEquals(0, settings.padding.left)
+        assertEquals(0, settings.padding.bottom)
     }
 
     @Test
@@ -994,16 +1005,16 @@ class SwingSettingsTest {
     fun alternateScreenChromeUsesExplicitAlternatePadding() {
         val settings = SwingSettings()
 
-        assertEquals(12, chrome.left(settings, TerminalRenderBufferKind.PRIMARY))
-        assertEquals(6, chrome.right(settings, TerminalRenderBufferKind.PRIMARY))
-        assertEquals(9, chrome.left(settings, TerminalRenderBufferKind.ALTERNATE))
-        assertEquals(9, chrome.right(settings, TerminalRenderBufferKind.ALTERNATE))
-        assertEquals(18, chrome.horizontalInset(settings, TerminalRenderBufferKind.PRIMARY))
-        assertEquals(18, chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE))
-        assertEquals(8, chrome.verticalInset(settings, TerminalRenderBufferKind.ALTERNATE))
-        assertEquals(4, chrome.top(settings, TerminalRenderBufferKind.PRIMARY))
-        assertEquals(4, chrome.top(settings, TerminalRenderBufferKind.ALTERNATE))
-        assertEquals(10, chrome.promptDecorationGutterWidth(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(0, chrome.left(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(0, chrome.right(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(0, chrome.left(settings, TerminalRenderBufferKind.ALTERNATE))
+        assertEquals(0, chrome.right(settings, TerminalRenderBufferKind.ALTERNATE))
+        assertEquals(0, chrome.horizontalInset(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(0, chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE))
+        assertEquals(3, chrome.verticalInset(settings, TerminalRenderBufferKind.ALTERNATE))
+        assertEquals(0, chrome.top(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(3, chrome.top(settings, TerminalRenderBufferKind.ALTERNATE))
+        assertEquals(0, chrome.promptDecorationGutterWidth(settings, TerminalRenderBufferKind.PRIMARY))
         assertEquals(0, chrome.promptDecorationGutterWidth(settings, TerminalRenderBufferKind.ALTERNATE))
         assertEquals(true, settings.shellSuggestionsEnabled)
     }
@@ -1016,11 +1027,11 @@ class SwingSettingsTest {
                 draft.alternateScreenPadding = SwingPadding(0, 3, 4, 5)
             }
 
-        assertEquals(50, chrome.left(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(40, chrome.left(settings, TerminalRenderBufferKind.PRIMARY))
         assertEquals(14, chrome.right(settings, TerminalRenderBufferKind.PRIMARY))
         assertEquals(3, chrome.left(settings, TerminalRenderBufferKind.ALTERNATE))
         assertEquals(5, chrome.right(settings, TerminalRenderBufferKind.ALTERNATE))
-        assertEquals(64, chrome.horizontalInset(settings, TerminalRenderBufferKind.PRIMARY))
+        assertEquals(54, chrome.horizontalInset(settings, TerminalRenderBufferKind.PRIMARY))
         assertEquals(8, chrome.horizontalInset(settings, TerminalRenderBufferKind.ALTERNATE))
         assertEquals(4, chrome.verticalInset(settings, TerminalRenderBufferKind.ALTERNATE))
     }
@@ -1209,7 +1220,7 @@ class SwingSettingsTest {
             val cellWidth = (component.preferredGridSize(2, 1).width - component.preferredGridSize(1, 1).width)
             val cellHeight = (component.preferredGridSize(1, 2).height - component.preferredGridSize(1, 1).height)
 
-            assertEquals(10 * cellWidth + 5 + 10 + 11, component.preferredGridSize(10, 4).width)
+            assertEquals(10 * cellWidth + 5 + 11, component.preferredGridSize(10, 4).width)
             assertEquals(4 * cellHeight + 3 + 7, component.preferredGridSize(10, 4).height)
             assertEquals(10 * cellWidth + 4 + 8, component.preferredGridSize(10, 4, TerminalRenderBufferKind.ALTERNATE).width)
             assertEquals(4 * cellHeight + 2 + 6, component.preferredGridSize(10, 4, TerminalRenderBufferKind.ALTERNATE).height)

@@ -41,6 +41,141 @@ class SwingTerminalHyperlinkLifecycleTest {
     }
 
     @Test
+    fun `tracking direct click opens once and consumes release without sending mouse reports`() {
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.setMouseReporting(true)
+            fixture.movePointer(1)
+            fixture.clearInputWrites()
+            fixture.clickLink(0)
+            fixture.settle()
+            assertEquals(listOf(SwingTerminalHyperlinkLifecycleFixture.URL), fixture.openedTargets())
+        }
+    }
+
+    @Test
+    fun `tracking non-link click continues to reach terminal mouse reporting`() {
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.setMouseReporting(true)
+            fixture.clickAt(1, fixture.height() - 1)
+            fixture.settle()
+            assertTrue(fixture.openedTargets().isEmpty())
+        }
+    }
+
+    @Test
+    fun `tracking direct link drag forms selection and never opens even dragged back`() {
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.setMouseReporting(true)
+            fixture.clearInputWrites()
+            fixture.mousePress(1, 1, 0)
+            fixture.mouseDrag(120, 1)
+            fixture.mouseRelease(120, 1)
+            fixture.settle()
+            assertTrue(fixture.openedTargets().isEmpty(), "drag must cancel link activation")
+            val selected = fixture.selectedText()
+            assertNotNull(selected)
+            assertTrue(selected!!.contains("https://"), "drag on a DIRECT link still selects text: $selected")
+
+            fixture.mousePress(1, 1, 0)
+            fixture.mouseDrag(120, 1)
+            fixture.mouseDrag(1, 1)
+            fixture.mouseRelease(1, 1)
+            fixture.settle()
+            assertTrue(fixture.openedTargets().isEmpty(), "dragging back to the press point still cancels activation")
+        }
+    }
+
+    @Test
+    fun `tracking modifier link without navigation modifier keeps mouse tracking path`() {
+        SwingTerminalHyperlinkLifecycleFixture(activation = SwingHyperlinkActivation.MODIFIER).use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.setMouseReporting(true)
+            fixture.clearInputWrites()
+            fixture.clickLink(0)
+            fixture.settle()
+            assertTrue(fixture.openedTargets().isEmpty())
+
+            fixture.clearInputWrites()
+            fixture.clickLink(hyperlinkNavigationModifierMask)
+            fixture.settle()
+            assertEquals(listOf(SwingTerminalHyperlinkLifecycleFixture.URL), fixture.openedTargets())
+        }
+    }
+
+    @Test
+    fun `Cmd click preserves an existing selection while opening the tracked link`() {
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.setMouseReporting(true)
+            fixture.copyAllText()
+            val before = fixture.selectedText()
+            assertNotNull(before)
+            fixture.clearInputWrites()
+            fixture.clickLink(hyperlinkNavigationModifierMask)
+            fixture.settle()
+            assertEquals(listOf(SwingTerminalHyperlinkLifecycleFixture.URL), fixture.openedTargets())
+            assertEquals(before, fixture.selectedText(), "modifier activation must preserve the existing selection")
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `discovered id reallocation during press still opens the same link once`(withModifier: Boolean) {
+        val modifiers = if (withModifier) hyperlinkNavigationModifierMask else 0
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.movePointer(1, 1, modifiers)
+            val idBefore = fixture.hoveredHyperlinkId()
+            assertTrue(idBefore < 0, "hovered id was $idBefore")
+            fixture.setMouseReporting(true)
+            fixture.mousePress(1, 1, modifiers)
+            // Changing unrelated text on the link line re-detects the same URL at the same
+            // source range under a newly allocated discovered ID.
+            fixture.appendOutput("x")
+            fixture.settle()
+            val idAfter = fixture.hoveredHyperlinkId()
+            assertNotEquals(idBefore, idAfter, "new frame reallocated the discovered occurrence ID")
+            fixture.mouseRelease(1, 1, modifiers)
+            fixture.settle()
+            assertEquals(listOf(SwingTerminalHyperlinkLifecycleFixture.URL), fixture.openedTargets())
+        }
+    }
+
+    @Test
+    fun `discovered link opens in alternate buffer and cancels across buffer switch or rebind`() {
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.replaceOutput("\u001b[?1049h" + SwingTerminalHyperlinkLifecycleFixture.URL)
+            fixture.awaitHyperlink()
+            fixture.clickLink(0)
+            fixture.settle()
+            assertEquals(listOf(SwingTerminalHyperlinkLifecycleFixture.URL), fixture.openedTargets())
+        }
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.mousePress(1, 1, 0)
+            fixture.replaceOutput("\u001b[?1049h" + SwingTerminalHyperlinkLifecycleFixture.URL)
+            fixture.awaitHyperlink()
+            fixture.mouseRelease(1, 1, 0)
+            fixture.settle()
+            assertTrue(fixture.openedTargets().isEmpty(), "buffer switch between press and release cancels activation")
+        }
+        SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
+            fixture.awaitHyperlink()
+            fixture.mousePress(1, 1, 0)
+            fixture.unbind()
+            fixture.rebind()
+            fixture.awaitHyperlink()
+            fixture.mouseRelease(1, 1, 0)
+            fixture.settle()
+            assertTrue(fixture.openedTargets().isEmpty(), "rebinding between press and release cancels activation")
+        }
+    }
+
+    @Test
     fun `OSC8 activation setting updates stationary feedback and actual click eligibility`() {
         SwingTerminalHyperlinkLifecycleFixture().use { fixture ->
             fixture.awaitHyperlink()

@@ -257,6 +257,42 @@ public class TerminalRenderCache(
         private set
 
     /**
+     * Last copied session-local viewport resize sequence, or zero when the source
+     * does not expose one. See [TerminalRenderFrame.resizeSequence].
+     */
+    public var resizeSequence: Long = 0L
+        private set
+
+    /**
+     * Last copied active-buffer display phase identity, or zero when the source
+     * does not expose one. See [TerminalRenderFrame.bufferPhase].
+     */
+    public var bufferPhase: Long = 0L
+        private set
+
+    /**
+     * Last copied alternate resize-clear provenance, false for frame-less caches
+     * and sources without provenance. See [TerminalRenderFrame.resizeCleared].
+     */
+    public var resizeCleared: Boolean = false
+        private set
+
+    /**
+     * Last copied terminal grid width in columns, zero before a frame is copied or
+     * after reset. See [TerminalRenderFrame.terminalColumns].
+     */
+    public var terminalColumns: Int = 0
+        private set
+
+    /**
+     * Last copied terminal grid height in rows, excluding render-only overscan
+     * rows and zero before a frame is copied or after reset.
+     * See [TerminalRenderFrame.terminalRows].
+     */
+    public var terminalRows: Int = 0
+        private set
+
+    /**
      * Convenience cursor snapshot for tests and compatibility callers.
      *
      * Hot render paths should consume primitive cursor fields directly to avoid
@@ -595,6 +631,11 @@ public class TerminalRenderCache(
         structureGeneration = source.structureGeneration
         activeBuffer = source.activeBuffer
         palette = source.palette
+        resizeSequence = source.resizeSequence
+        bufferPhase = source.bufferPhase
+        resizeCleared = source.resizeCleared
+        terminalColumns = source.terminalColumns
+        terminalRows = source.terminalRows
         hasCursor = source.hasCursor
         cursorColumn = source.cursorColumn
         cursorRow = source.cursorRow
@@ -710,6 +751,11 @@ public class TerminalRenderCache(
 
         activeBuffer = frame.activeBuffer
         palette = frame.palette
+        resizeSequence = frame.resizeSequence
+        bufferPhase = frame.bufferPhase
+        resizeCleared = frame.resizeCleared
+        terminalColumns = frame.terminalColumns
+        terminalRows = frame.terminalRows
 
         copyCursorFrom(frame)
 
@@ -784,6 +830,11 @@ public class TerminalRenderCache(
         cursorGeneration = UNINITIALIZED_GENERATION
         cursorPendingWrap = false
         hasFullScreenMargins = false
+        resizeSequence = 0L
+        bufferPhase = 0L
+        resizeCleared = false
+        terminalColumns = 0
+        terminalRows = 0
         historySize = 0
         scrollbackOffset = 0
         discardedCount = 0L

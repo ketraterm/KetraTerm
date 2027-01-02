@@ -150,6 +150,30 @@ internal class CoreTerminalRenderFrame(
             return state.structureGeneration
         }
 
+    override val bufferPhase: Long
+        get() {
+            checkValid()
+            return state.bufferPhase
+        }
+
+    override val resizeCleared: Boolean
+        get() {
+            checkValid()
+            return state.isAltScreenActive && state.isAltResizeCleared
+        }
+
+    override val terminalColumns: Int
+        get() {
+            checkValid()
+            return state.dimensions.width
+        }
+
+    override val terminalRows: Int
+        get() {
+            checkValid()
+            return state.dimensions.height
+        }
+
     override val activeBuffer: io.github.ketraterm.render.api.TerminalRenderBufferKind
         get() {
             checkValid()

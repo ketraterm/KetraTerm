@@ -120,7 +120,9 @@ class SwingTerminalClosedSessionTest {
                 assertEquals(boundColumns, it.columns)
                 assertEquals(3, it.rows)
             }
-            assertEquals(listOf(10 to 3, boundColumns to 3), connector.resizes)
+            // Binding to an already matching grid acknowledges the existing frame (C3) and
+            // does not issue an additional transport resize.
+            assertEquals(listOf(10 to 3), connector.resizes)
         } finally {
             release.countDown()
             close.get(10, TimeUnit.SECONDS)

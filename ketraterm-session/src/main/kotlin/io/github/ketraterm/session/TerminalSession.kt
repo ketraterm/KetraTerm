@@ -301,6 +301,7 @@ public class TerminalSession private constructor(
     private var processingOutput = false
     private var resizePending = false // Protected by mutationLock; core may precede connector completion.
     private var resizeReportPending = false // A failed resize discarded a subscribed report.
+    private var resizeSequence = 0L // Protected by mutationLock; advances only when a resize applies a grid change.
     private val connectorLifecycleLock = Any()
     private var startAttempted = false
     private val closingEvent = AtomicReference<TerminalSessionCloseEvent?>(null)
@@ -1243,7 +1244,12 @@ public class TerminalSession private constructor(
                 if (isSessionClosed()) return
                 mutate {
                     if (isSessionClosed()) return
+                    val previousWidth = terminal.width
+                    val previousHeight = terminal.height
                     updateGeometry()
+                    if (terminal.width != previousWidth || terminal.height != previousHeight) {
+                        advanceResizeSequence()
+                    }
                     // Reading dimensions outside mutation could let a concurrent resize
                     // install newer geometry before startup reapplies a stale connector size.
                     resizeConnector(terminal.width, terminal.height)
@@ -1376,6 +1382,8 @@ public class TerminalSession private constructor(
                 var resizeCompleted = false
                 var coreResizeCompleted = false
                 try {
+                    val previousWidth = terminal.width
+                    val previousHeight = terminal.height
                     val anchor =
                         if (!pixelSizeSupplied) {
                             terminal.resize(columns, rows, oldScrollbackOffset)
@@ -1384,6 +1392,11 @@ public class TerminalSession private constructor(
                         }
                     val (scrollbackOffset, historySize) = anchor
                     coreResizeCompleted = true
+                    // Advance the session-local sequence only for an applied grid change.
+                    // A later connector failure does not roll back or advance it further.
+                    if (terminal.width != previousWidth || terminal.height != previousHeight) {
+                        advanceResizeSequence()
+                    }
                     runtime.shellIntegration?.outputProcessed()
                     var resizedViewport: TerminalViewportResizeResult? = null
                     renderReader.readRenderFrame { frame ->
@@ -1411,6 +1424,10 @@ public class TerminalSession private constructor(
         } finally {
             invalidateRender()
         }
+    }
+
+    private fun advanceResizeSequence() {
+        resizeSequence = if (resizeSequence == Long.MAX_VALUE) 1L else resizeSequence + 1L
     }
 
     private fun resizeConnector(
@@ -2265,7 +2282,13 @@ public class TerminalSession private constructor(
         consumer: TerminalRenderFrameConsumer,
     ) {
         synchronized(mutationLock) {
-            renderReader.readRenderFrame(scrollbackOffset, consumer)
+            val sequence = resizeSequence
+            renderReader.readRenderFrame(
+                scrollbackOffset,
+                TerminalRenderFrameConsumer { frame ->
+                    consumer.accept(SessionRenderFrame(frame, sequence))
+                },
+            )
         }
     }
 
@@ -2282,7 +2305,14 @@ public class TerminalSession private constructor(
         consumer: TerminalRenderFrameConsumer,
     ) {
         synchronized(mutationLock) {
-            renderReader.readRenderFrame(scrollbackOffset, viewportRows, consumer)
+            val sequence = resizeSequence
+            renderReader.readRenderFrame(
+                scrollbackOffset,
+                viewportRows,
+                TerminalRenderFrameConsumer { frame ->
+                    consumer.accept(SessionRenderFrame(frame, sequence))
+                },
+            )
         }
     }
 
@@ -2303,7 +2333,14 @@ public class TerminalSession private constructor(
         consumer: TerminalRenderFrameConsumer,
     ) {
         synchronized(mutationLock) {
-            renderReader.readRenderFrameForAbsoluteRange(startAbsoluteRow, endAbsoluteRow, consumer)
+            val sequence = resizeSequence
+            renderReader.readRenderFrameForAbsoluteRange(
+                startAbsoluteRow,
+                endAbsoluteRow,
+                TerminalRenderFrameConsumer { frame ->
+                    consumer.accept(SessionRenderFrame(frame, sequence))
+                },
+            )
         }
     }
 
@@ -2867,6 +2904,17 @@ public class TerminalSession private constructor(
         }
     }
 }
+
+/**
+ * Session-scoped borrowed-frame view contributing the session-local resize
+ * sequence while delegating every other member, including core buffer-phase and
+ * resize-clear provenance, to the wrapped source frame. Legacy readers without
+ * provenance keep their interface defaults (unavailable, never resize-cleared).
+ */
+private class SessionRenderFrame(
+    delegate: TerminalRenderFrame,
+    override val resizeSequence: Long,
+) : TerminalRenderFrame by delegate
 
 private class SessionRuntime(
     val reader: TerminalRenderFrameReader,

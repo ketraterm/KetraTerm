@@ -177,6 +177,8 @@ internal class DefaultTerminalBuffer private constructor(
             state.primaryBuffer.ring.size - newHeight,
         )
         state.altBuffer.replaceStorage(newWidth, newHeight, state.pen.blankAttr, state.pen.blankExtendedAttr)
+        // The rebuilt alternate grid is resize-cleared until the application commits a screen operation.
+        state.markAltStorageReplacedByResize()
 
         state.dimensions.width = newWidth
         state.dimensions.height = newHeight
@@ -217,6 +219,8 @@ internal class DefaultTerminalBuffer private constructor(
             this.exitAltBuffer()
         }
         clearAll()
+        // RIS (full reset) clears resize-clear provenance on both screens.
+        state.recordTerminalReset()
         state.activeBuffer.resetScrollRegion(state.dimensions.height)
         state.primaryBuffer.resetLeftRightMargins(state.dimensions.width)
         state.altBuffer.resetLeftRightMargins(state.dimensions.width)

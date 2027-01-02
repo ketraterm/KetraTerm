@@ -227,6 +227,73 @@ class SwingTerminalMouseControllerTest {
         }
 
         @Test
+        fun `direct click opens once and is consumed without terminal mouse reports under tracking`() {
+            val host = RecordingMouseHost(mouseTrackingMode = MouseTrackingMode.ANY_EVENT, hyperlinkPressHandled = true)
+            val controller = SwingTerminalMouseController(host)
+            val press = mousePressed(button = MouseEvent.BUTTON1, modifiers = 0)
+            controller.mouseListener.mousePressed(press)
+            assertEquals(1, host.hyperlinkPressCount)
+            assertTrue(host.mouseReports.isEmpty(), "hyperlink press must not reach terminal mouse tracking")
+
+            host.hyperlinkReleaseHandled = true
+            val release = mouseReleased()
+            controller.mouseListener.mouseReleased(release)
+            assertEquals(1, host.hyperlinkReleaseCount)
+            assertTrue(host.mouseReports.isEmpty(), "hyperlink release must not reach terminal mouse tracking")
+            assertEquals(1, host.selectionReleaseCount)
+            assertFalse(controller.hasPressedButtons)
+        }
+
+        @Test
+        fun `tracking non-link press motion and release still report to terminal`() {
+            val host = RecordingMouseHost(mouseTrackingMode = MouseTrackingMode.ANY_EVENT)
+            val controller = SwingTerminalMouseController(host)
+            controller.mouseListener.mousePressed(mousePressed(MouseEvent.BUTTON1, 0))
+            controller.mouseMotionListener.mouseDragged(mouseDragged())
+            controller.mouseListener.mouseReleased(mouseReleased())
+            assertEquals(
+                listOf(TerminalMouseEventType.PRESS, TerminalMouseEventType.MOTION, TerminalMouseEventType.RELEASE),
+                host.mouseReports.map { it.type },
+            )
+            assertTrue(host.mouseReports.isNotEmpty())
+        }
+
+        @Test
+        fun `navigation modifier hyperlink click bypasses terminal mouse reporting`() {
+            val host = RecordingMouseHost(mouseTrackingMode = MouseTrackingMode.NORMAL, hyperlinkPressHandled = true)
+            val controller = SwingTerminalMouseController(host)
+            val press = mousePressed(
+                button = MouseEvent.BUTTON1,
+                modifiers = InputEvent.BUTTON1_DOWN_MASK or hyperlinkNavigationModifierMask,
+            )
+
+            controller.mouseListener.mousePressed(press)
+
+            assertEquals(1, host.hyperlinkPressCount)
+            assertEquals(0, host.selectionPressCount)
+            assertTrue(host.mouseReports.isEmpty())
+
+            host.hyperlinkReleaseHandled = true
+            val release =
+                MouseEvent(
+                    source,
+                    MouseEvent.MOUSE_RELEASED,
+                    System.currentTimeMillis(),
+                    hyperlinkNavigationModifierMask,
+                    20,
+                    30,
+                    1,
+                    false,
+                    MouseEvent.BUTTON1,
+                )
+            controller.mouseListener.mouseReleased(release)
+
+            assertEquals(1, host.hyperlinkReleaseCount)
+            assertTrue(host.mouseReports.isEmpty())
+            assertFalse(controller.hasPressedButtons)
+        }
+
+        @Test
         fun `mouse press requests focus in window even when mouse tracking is active`() {
             val host = RecordingMouseHost(mouseTrackingMode = MouseTrackingMode.NORMAL)
             val controller = SwingTerminalMouseController(host)
@@ -736,12 +803,12 @@ class SwingTerminalMouseControllerTest {
             MouseEvent.BUTTON1,
         )
 
-    private fun mouseMoved(): MouseEvent =
+    private fun mouseMoved(modifiers: Int = 0): MouseEvent =
         MouseEvent(
             source,
             MouseEvent.MOUSE_MOVED,
             System.currentTimeMillis(),
-            0,
+            modifiers,
             25,
             35,
             0,
@@ -859,8 +926,10 @@ class SwingTerminalMouseControllerTest {
         var scrollCount = 0
         var requestFocusInWindowCount = 0
         var hyperlinkPressCount = 0
+        var hyperlinkReleaseCount = 0
         var hyperlinkMoveCount = 0
         var hyperlinkExitCount = 0
+        var hyperlinkReleaseHandled = false
         var clearHoverCount = 0
         var selectionPressCount = 0
         var selectionReleaseCount = 0
@@ -947,7 +1016,10 @@ class SwingTerminalMouseControllerTest {
             if (enabled) hyperlinkMoveCount++
         }
 
-        override fun handleHyperlinkMouseReleased(event: MouseEvent): Boolean = false
+        override fun handleHyperlinkMouseReleased(event: MouseEvent): Boolean {
+            hyperlinkReleaseCount++
+            return hyperlinkReleaseHandled
+        }
 
         override fun handleHyperlinkMouseDragged() = Unit
 

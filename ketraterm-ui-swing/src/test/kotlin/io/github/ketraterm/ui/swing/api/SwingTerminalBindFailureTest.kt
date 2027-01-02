@@ -38,6 +38,10 @@ class SwingTerminalBindFailureTest {
     @ValueSource(booleans = [false, true])
     fun `off EDT bind rejection completes once and permits retry`(oneSlotAvailable: Boolean) {
         Fixture().use { fixture ->
+            // The bound session already matches 10x2, so the initial route acknowledges it
+            // without a resize request. Change the view target so a resize request is needed
+            // to exercise queue rejection after the accepted policy.
+            edtCall { fixture.view.size = fixture.view.preferredGridSize(12, 3) }
             fixture.fillQueue(oneSlotAvailable)
             val failures = mutableListOf<Throwable?>()
             val escaped =

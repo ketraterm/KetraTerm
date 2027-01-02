@@ -1,3 +1,22 @@
+public final class io/github/ketraterm/compat/KetraTermImeSupport {
+	public static fun getRequests (Ljava/awt/Component;)Ljava/awt/im/InputMethodRequests;
+	public static fun handle (Ljava/lang/Object;Ljava/awt/event/InputMethodEvent;)V
+	public static fun isComposing ()Z
+	public static fun resetComposing ()V
+}
+
+public final class io/github/ketraterm/compat/KetraTermRemainderBackground {
+	public static fun addRun (III)V
+	public static fun begin (III)V
+	public static fun fillBackground (Ljava/awt/Graphics2D;III)V
+	public static fun getBaseColor (I)I
+	public static fun getRemainderTop ()I
+	public static fun getRunColor (I)I
+	public static fun getRunCount ()I
+	public static fun getRunWidth (I)I
+	public static fun getRunX (I)I
+}
+
 public final class io/github/ketraterm/ui/swing/api/CellSelection {
 	public fun <init> (IIIIZ)V
 	public synthetic fun <init> (IIIIZILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -254,7 +273,7 @@ public abstract interface class io/github/ketraterm/ui/swing/api/SwingScrollbarS
 	public abstract fun scrollFromScrollbar (IZ)V
 }
 
-public final class io/github/ketraterm/ui/swing/api/SwingTerminal : javax/swing/JComponent, io/github/ketraterm/ui/swing/api/SwingScrollbarScroller, javax/accessibility/Accessible {
+public class io/github/ketraterm/ui/swing/api/SwingTerminal : javax/swing/JComponent, io/github/ketraterm/ui/swing/api/SwingScrollbarScroller, javax/accessibility/Accessible {
 	public fun <init> (Lio/github/ketraterm/ui/swing/settings/SwingSettingsProvider;)V
 	public fun <init> (Lio/github/ketraterm/ui/swing/settings/SwingSettingsProvider;Lio/github/ketraterm/ui/swing/api/SwingHostServices;)V
 	public synthetic fun <init> (Lio/github/ketraterm/ui/swing/settings/SwingSettingsProvider;Lio/github/ketraterm/ui/swing/api/SwingHostServices;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -306,9 +325,11 @@ public final class io/github/ketraterm/ui/swing/api/SwingTerminal : javax/swing/
 	public fun getAccessibleContext ()Ljavax/accessibility/AccessibleContext;
 	public final fun getHasShellSuggestionProvider ()Z
 	public final fun getInlineShellSuggestionPresentation ()Lkotlinx/coroutines/flow/StateFlow;
+	public fun getInputMethodRequests ()Ljava/awt/im/InputMethodRequests;
 	public final fun getSearchState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun hideShellSuggestions ()V
 	public final fun isAutomaticShellSuggestionEligible ()Z
+	protected fun paintComponent (Ljava/awt/Graphics;)V
 	public final fun pasteClipboardText ()Z
 	public final fun pasteText (Ljava/lang/String;)Z
 	public final fun preferredGridSize (II)Ljava/awt/Dimension;
@@ -358,6 +379,7 @@ public final class io/github/ketraterm/ui/swing/api/SwingTerminal : javax/swing/
 	public final fun selectPreviousSearchResult ()V
 	public final fun selectedText ()Ljava/lang/String;
 	public final fun selectedTextAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun setBounds (IIII)V
 	public final fun setHostPolicy (Lio/github/ketraterm/host/HostPolicy;)V
 	public final fun setHostPolicy (Lio/github/ketraterm/host/HostPolicy;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun setHostPolicy$default (Lio/github/ketraterm/ui/swing/api/SwingTerminal;Lio/github/ketraterm/host/HostPolicy;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V

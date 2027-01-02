@@ -143,6 +143,74 @@ public interface TerminalRenderFrame {
     public val activeBuffer: TerminalRenderBufferKind
 
     /**
+     * Session-local viewport resize sequence for the source that produced this frame.
+     *
+     * Advances only when a terminal viewport resize request actually applied a
+     * grid change; pixel-only updates, same-grid requests, and every non-resize
+     * mutation preserve it. Compare for equality together with [columns],
+     * [terminalRows], [bufferPhase], [resizeCleared] and the source identity. A
+     * core mutation that applied before its connector failed still advances the
+     * sequence; it does not claim the transport resize succeeded.
+     *
+     * The default `0` means the provider does not expose resize provenance; it is
+     * not a valid applied sequence and must be treated as unknown, never as proof
+     * that no resize occurred.
+     */
+    public val resizeSequence: Long
+        get() = 0L
+
+    /**
+     * Identity of the continuous active-buffer display phase for this frame.
+     *
+     * Changes when the terminal really switches between primary and alternate
+     * screens, including a clear-entering switch. Exiting and re-entering the
+     * alternate screen yields a new phase even when [activeBuffer] is again
+     * [TerminalRenderBufferKind.ALTERNATE]. Content mutations, scrolling, cursor or
+     * mode changes and viewport reads preserve it.
+     *
+     * The default `0` means the provider does not expose a phase identity; it is
+     * not a valid phase and must be treated as unknown.
+     */
+    public val bufferPhase: Long
+        get() = 0L
+
+    /**
+     * Whether this frame shows an alternate screen whose storage was cleared by a
+     * viewport resize and has had no later committed application screen operation.
+     *
+     * The marker describes screen origin, not frame emptiness: committed writes
+     * (including default-background spaces), legal erases, scrolls, graphics
+     * placement changes, buffer switches, clears and RIS clear it, while cursor,
+     * mode, title, focus and read-only operations preserve it. It is reported as
+     * `false` while the primary buffer is active. The default `false` means the
+     * provider does not report resize provenance; legacy implementations are
+     * never classified as a resize-temporary cleared frame.
+     */
+    public val resizeCleared: Boolean
+        get() = false
+
+    /**
+     * Terminal grid width in columns, independent of any render-only viewport
+     * mapping such as scrollback rows.
+     *
+     * Providers without separate grid metadata fall back to [columns], which is
+     * already the terminal column count.
+     */
+    public val terminalColumns: Int
+        get() = columns
+
+    /**
+     * Terminal grid height in rows, excluding render-only overscan rows.
+     *
+     * [rows] may exceed the live grid when a caller requests overscan. Consumers
+     * that classify visible grid content or compare terminal geometry must use
+     * this value rather than [rows]. Providers without separate grid metadata fall
+     * back to [rows].
+     */
+    public val terminalRows: Int
+        get() = rows
+
+    /**
      * Currently active resolved color palette. The default is shared and immutable.
      */
     public val palette: TerminalColorPalette

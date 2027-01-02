@@ -33,6 +33,7 @@ class SwingViewportControllerTest {
         SwingSettings.create { draft ->
             draft.padding = SwingPadding(3, 5, 7, 11)
             draft.shellIntegrationDecorationGutterWidth = 0
+            draft.alternateScreenPadding = null
         }
     private val metrics =
         SwingMetrics(
@@ -50,8 +51,9 @@ class SwingViewportControllerTest {
         val settings =
             SwingSettings.create { draft ->
                 draft.padding = SwingPadding(3, 5, 7, 10)
+                draft.alternateScreenPadding = null
             }
-        assertEquals(SwingPadding(3, 12, 7, 13), settings.alternateScreenPadding)
+        assertEquals(SwingPadding(3, 7, 7, 8), settings.alternateScreenPadding)
         val controller = SwingViewportController(TerminalViewportListener.NONE) { _, _ -> }
         for (width in 1..250) {
             val primary = controller.visibleGridSizeOnEdt(settings, metrics, width, 130, TerminalRenderBufferKind.PRIMARY)
@@ -85,6 +87,7 @@ class SwingViewportControllerTest {
             val settings =
                 SwingSettings.create { draft ->
                     draft.padding = SwingPadding(0, 4, 8, 12)
+                    draft.shellIntegrationDecorationGutterWidth = 10
                     draft.alternateScreenPadding = SwingPadding(0, 8, 8, 8)
                 }
 

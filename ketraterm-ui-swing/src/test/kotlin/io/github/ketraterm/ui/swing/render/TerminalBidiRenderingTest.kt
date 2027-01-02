@@ -39,6 +39,7 @@ class TerminalBidiRenderingTest {
             background = TEST_BLACK,
         ).copy { draft ->
             draft.shellIntegrationDecorationGutterWidth = 0
+            draft.alternateScreenPadding = null
         }
     private val colors = intArrayOf(TEST_RED, TEST_GREEN, TEST_BLUE)
 

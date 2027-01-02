@@ -579,6 +579,8 @@ class SwingTerminalInteractionSettingsTest {
             output.reset()
             view.size = view.preferredGridSize(15, 5)
             resizeView()
+            // Automatic resize submission is coalesced; request the new grid immediately for this assertion.
+            view.resizeSessionToVisibleGrid()
             dispatcher.scheduler.runCurrent()
 
             val resizedTextWidth = view.width - 12

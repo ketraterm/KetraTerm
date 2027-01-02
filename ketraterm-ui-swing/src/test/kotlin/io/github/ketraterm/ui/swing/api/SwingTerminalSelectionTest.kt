@@ -162,6 +162,8 @@ class SwingTerminalSelectionTest {
                 component.size = component.preferredGridSize(resizedColumns, resizedRows)
                 val resize = ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED)
                 component.componentListeners.forEach { it.componentResized(resize) }
+                // Automatic resize submission is coalesced; request the new grid immediately for this assertion.
+                component.resizeSessionToVisibleGrid()
             }
             mutationDispatcher.scheduler.runCurrent()
             dispatcher.scheduler.runCurrent()
@@ -561,6 +563,7 @@ class SwingTerminalSelectionTest {
         val settings =
             SwingSettings.create { draft ->
                 draft.padding = SwingPadding(0, 4, 0, 6)
+                draft.alternateScreenPadding = null
             }
         val component = createComponent(settingsProvider = { settings })
         session.start(columns = 3, rows = 1)

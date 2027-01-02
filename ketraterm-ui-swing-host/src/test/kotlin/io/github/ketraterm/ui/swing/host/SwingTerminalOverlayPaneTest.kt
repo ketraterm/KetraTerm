@@ -16,11 +16,13 @@
 package io.github.ketraterm.ui.swing.host
 
 import java.awt.Dimension
+import java.awt.Rectangle
 import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class SwingTerminalOverlayPaneTest {
     @Test
@@ -40,6 +42,91 @@ class SwingTerminalOverlayPaneTest {
 
     @Test
     fun laysOutContentFullBleedAndOverlayAtTopTrailingEdge() {
+        val fixture = fixture()
+
+        SwingUtilities.invokeAndWait {
+            fixture.pane.setSize(800, 600)
+            fixture.pane.doLayout()
+
+            // Bounds are final as soon as doLayout() returns; no deferred timer pass.
+            assertEquals(Rectangle(0, 0, 800, 600), fixture.content.bounds)
+            assertEquals(548, fixture.overlay.x)
+            assertEquals(6, fixture.overlay.y)
+            assertEquals(240, fixture.overlay.width)
+            assertEquals(48, fixture.overlay.height)
+            assertFalse(fixture.pane.isOptimizedDrawingEnabled)
+
+            // Resize immediately updates content bounds (no frozen size, no clipping y-offset).
+            fixture.pane.setSize(420, 260)
+            fixture.pane.doLayout()
+            assertEquals(Rectangle(0, 0, 420, 260), fixture.content.bounds)
+            assertEquals(168, fixture.overlay.x)
+            assertTrue(fixture.overlay.x >= 0)
+        }
+    }
+
+    @Test
+    fun zeroSizeDoesNotRestoreOldBounds() {
+        val fixture = fixture()
+
+        SwingUtilities.invokeAndWait {
+            fixture.pane.setSize(800, 600)
+            fixture.pane.doLayout()
+            assertEquals(Rectangle(0, 0, 800, 600), fixture.content.bounds)
+
+            fixture.pane.setSize(0, 0)
+            fixture.pane.doLayout()
+            assertEquals(Rectangle(0, 0, 0, 0), fixture.content.bounds)
+            assertEquals(0, fixture.overlay.width)
+            assertEquals(0, fixture.overlay.height)
+
+            fixture.pane.setSize(800, 600)
+            fixture.pane.doLayout()
+            assertEquals(Rectangle(0, 0, 800, 600), fixture.content.bounds)
+        }
+    }
+
+    @Test
+    fun narrowPaneClampsSearchOverlayInsideInset() {
+        val fixture = fixture()
+
+        SwingUtilities.invokeAndWait {
+            fixture.pane.setSize(160, 120)
+            fixture.pane.doLayout()
+
+            // available = 160 - 12 = 148, narrower than the 240px search bar.
+            assertEquals(148, fixture.overlay.width)
+            assertEquals(0, fixture.overlay.x)
+            assertEquals(48, fixture.overlay.height)
+            assertEquals(6, fixture.overlay.y)
+            assertEquals(Rectangle(0, 0, 160, 120), fixture.content.bounds)
+        }
+    }
+
+    @Test
+    fun idleAfterLayoutDoesNotEmitFurtherBoundsUpdates() {
+        val fixture = fixture()
+
+        SwingUtilities.invokeAndWait {
+            fixture.pane.setSize(800, 600)
+            fixture.pane.doLayout()
+            assertEquals(Rectangle(0, 0, 800, 600), fixture.content.bounds)
+        }
+
+        // Sleep off the EDT, then verify no timer-driven release/freeze pass modified bounds.
+        Thread.sleep(220)
+
+        SwingUtilities.invokeAndWait {
+            assertEquals(Rectangle(0, 0, 800, 600), fixture.content.bounds)
+            assertEquals(548, fixture.overlay.x)
+            assertEquals(6, fixture.overlay.y)
+            // A redundant layout with unchanged size is a no-op for bounds.
+            fixture.pane.doLayout()
+            assertEquals(Rectangle(0, 0, 800, 600), fixture.content.bounds)
+        }
+    }
+
+    private fun fixture(): Fixture {
         val content =
             JPanel().apply {
                 preferredSize = Dimension(640, 400)
@@ -48,21 +135,12 @@ class SwingTerminalOverlayPaneTest {
             JPanel().apply {
                 preferredSize = Dimension(240, 48)
             }
-        val pane = SwingTerminalOverlayPane(content, overlay)
-
-        SwingUtilities.invokeAndWait {
-            pane.setSize(800, 600)
-            pane.doLayout()
-
-            assertEquals(0, content.x)
-            assertEquals(0, content.y)
-            assertEquals(800, content.width)
-            assertEquals(600, content.height)
-            assertEquals(548, overlay.x)
-            assertEquals(6, overlay.y)
-            assertEquals(240, overlay.width)
-            assertEquals(48, overlay.height)
-            assertFalse(pane.isOptimizedDrawingEnabled)
-        }
+        return Fixture(SwingTerminalOverlayPane(content, overlay), content, overlay)
     }
+
+    private data class Fixture(
+        val pane: SwingTerminalOverlayPane,
+        val content: JPanel,
+        val overlay: JPanel,
+    )
 }
