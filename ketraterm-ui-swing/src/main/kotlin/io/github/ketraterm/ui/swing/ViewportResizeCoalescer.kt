@@ -707,17 +707,18 @@ internal fun TerminalRenderCache.hasVisibleImageContent(
 }
 
 /**
- * Conservative per-frame sparse-cell threshold for an alt resize transition.
- * Large terminals allow a few residual cells; small grids tighten to one cell.
+ * Per-frame sparse-cell threshold for an alt resize transition.
+ * Allows up to 1% of the grid area, bounded by half the columns with a floor
+ * of 8 cells, and never drops below one cell on very small grids.
  */
 internal fun TerminalRenderCache.altResizeSparseCellLimit(): Int {
     if (!hasFrame || columns <= 0 || rows <= 0) return 0
     val gridColumns = if (terminalColumns > 0) minOf(terminalColumns, columns) else columns
     val gridRows = if (terminalRows > 0) minOf(terminalRows, rows) else rows
     if (gridColumns <= 0 || gridRows <= 0) return 0
-    val byWidth = maxOf(4, gridColumns / 20).toLong()
-    val byArea = maxOf(1L, gridColumns.toLong() * gridRows.toLong() / 100L)
-    return minOf(byWidth, byArea).coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
+    val byArea = gridColumns.toLong() * gridRows.toLong() / 100L
+    val byHalfWidth = maxOf(8L, gridColumns.toLong() / 2L)
+    return maxOf(1L, minOf(byArea, byHalfWidth)).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 }
 
 private fun TerminalRenderCache.cellHasRetainableVisibleContent(

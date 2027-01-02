@@ -630,8 +630,8 @@ class ResizeFrameContentPolicyTest {
             }
         val sparseCache = TerminalRenderCache(160, 52).also { it.accept(sparseFrame) }
         assertTrue(sparseCache.hasRetainableVisibleContent(context))
-        assertEquals(1, sparseCache.visibleContentCellCount(context, stopAfter = 8))
-        assertEquals(8, sparseCache.altResizeSparseCellLimit())
+        assertEquals(1, sparseCache.visibleContentCellCount(context, stopAfter = 80))
+        assertEquals(80, sparseCache.altResizeSparseCellLimit())
         assertFalse(sparseCache.hasVisibleImageContent())
 
         val contentFrame =
@@ -643,20 +643,43 @@ class ResizeFrameContentPolicyTest {
                 }
             }
         val contentCache = TerminalRenderCache(160, 52).also { it.accept(contentFrame) }
-        assertEquals(9, contentCache.visibleContentCellCount(context, stopAfter = 8))
-        assertEquals(8, contentCache.altResizeSparseCellLimit())
+        assertEquals(9, contentCache.visibleContentCellCount(context, stopAfter = 80))
+        assertEquals(80, contentCache.altResizeSparseCellLimit())
 
-        val wideFrame =
+        val explicitBackgroundAttr =
+            TerminalRenderAttrs.pack(
+                backgroundKind = TerminalRenderColorKind.RGB,
+                backgroundValue = 0,
+            )
+        val twentyCellFrame =
             SyntheticFrame(200, 52) { row, column ->
-                if (row == 0 && column < 10) {
+                if (row == 0 && column < 20) {
+                    SyntheticFrame.Cell(
+                        code = 'R'.code,
+                        flag = TerminalRenderCellFlags.CODEPOINT,
+                        attr = explicitBackgroundAttr,
+                    )
+                } else {
+                    SyntheticFrame.Cell()
+                }
+            }
+        val twentyCellCache = TerminalRenderCache(200, 52).also { it.accept(twentyCellFrame) }
+        assertEquals(100, twentyCellCache.altResizeSparseCellLimit())
+        assertEquals(20, twentyCellCache.visibleContentCellCount(context, stopAfter = 100))
+
+        val content101Frame =
+            SyntheticFrame(200, 52) { row, column ->
+                if (row == 0 && column < 101) {
                     SyntheticFrame.Cell(code = 'B'.code, flag = TerminalRenderCellFlags.CODEPOINT)
                 } else {
                     SyntheticFrame.Cell()
                 }
             }
-        val wideCache = TerminalRenderCache(200, 52).also { it.accept(wideFrame) }
-        assertEquals(10, wideCache.altResizeSparseCellLimit())
-        assertEquals(10, wideCache.visibleContentCellCount(context, stopAfter = 10))
+        val content101Cache = TerminalRenderCache(200, 52).also { it.accept(content101Frame) }
+        assertEquals(100, content101Cache.altResizeSparseCellLimit())
+        assertEquals(101, content101Cache.visibleContentCellCount(context, stopAfter = 100))
+
+        assertEquals(72, TerminalRenderCache(144, 52).also { it.accept(SyntheticFrame(144, 52)) }.altResizeSparseCellLimit())
 
         val smallFrame =
             SyntheticFrame(10, 3) { row, column ->
@@ -669,6 +692,13 @@ class ResizeFrameContentPolicyTest {
         val smallCache = TerminalRenderCache(10, 3).also { it.accept(smallFrame) }
         assertEquals(1, smallCache.altResizeSparseCellLimit())
         assertEquals(1, smallCache.visibleContentCellCount(context, stopAfter = 1))
+
+        assertEquals(1, TerminalRenderCache(14, 3).also { it.accept(SyntheticFrame(14, 3)) }.altResizeSparseCellLimit())
+        assertEquals(1, cache(SyntheticFrame(4, 2)).altResizeSparseCellLimit())
+        assertEquals(
+            500,
+            TerminalRenderCache(1000, 500).also { it.accept(SyntheticFrame(1000, 500)) }.altResizeSparseCellLimit(),
+        )
 
         val decorated =
             cache(

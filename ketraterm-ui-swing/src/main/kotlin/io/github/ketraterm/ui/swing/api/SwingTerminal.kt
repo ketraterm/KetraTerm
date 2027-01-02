@@ -6502,7 +6502,7 @@ public open class SwingTerminal
             private const val NO_PROMPT_MARKER_ROW = -1
             private const val NO_RESIZE_DIMENSION = -1
             private const val MIN_TIMER_DELAY_MILLIS = 1
-            private const val ALT_RESIZE_EMPTY_HOLD_TIMEOUT_MILLIS = 300L
+            private const val ALT_RESIZE_EMPTY_HOLD_TIMEOUT_MILLIS = 600L
 
             // One row covers a fractional component height and one covers the
             // translated leading/trailing edge during smooth row animation.

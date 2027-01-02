@@ -801,7 +801,7 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.usesStaleAltResizePaintingForTest())
             assertFalse(f.view.renderCacheForTest.resizeCleared)
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest, "300ms from first rejected empty candidate")
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest, "600ms from first rejected empty candidate")
 
             // Republishing an empty candidate before the cap keeps the same deadline and old frame.
             f.clock.now = 250L
@@ -810,7 +810,7 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.usesStaleAltResizePaintingForTest())
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest, "repeated empty candidates do not reset the hold")
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest, "repeated empty candidates do not reset the hold")
 
             // Continuous resize before the cap also keeps the hold and its original deadline.
             f.resizeComponent(14, 3)
@@ -820,7 +820,7 @@ class SwingTerminalViewportResizeTest {
             assertEquals(14 to 3, f.readGrid())
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest, "continued resize does not reset the hold")
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest, "continued resize does not reset the hold")
 
             // Application content clears resizeCleared and installs normally before the cap.
             f.feed("CONTENT-B")
@@ -1068,10 +1068,10 @@ class SwingTerminalViewportResizeTest {
                 )
             edtCall { assertFalse(f.view.evaluateCandidateFrameForTest(sparseCandidate, live = true)) }
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(300L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(600L, f.view.altResizeEmptyHoldDeadlineForTest)
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
-            val holdEvent = f.scheduler.events().last { it.delayMillis == 300L && !it.cancelled }
+            val holdEvent = f.scheduler.events().last { it.delayMillis == 600L && !it.cancelled }
 
             val largeContent =
                 emptyAltFrameCache(
@@ -1085,6 +1085,58 @@ class SwingTerminalViewportResizeTest {
             edtCall { assertTrue(f.view.evaluateCandidateFrameForTest(largeContent, live = true)) }
             assertFalse(f.view.altResizeEmptyHoldActiveForTest)
             assertTrue(holdEvent.cancelled)
+        }
+    }
+
+    @Test
+    fun `200x52 twenty-cell sparse candidate rejects on live and published paths while 101 cells accepts`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-A")
+            f.flush()
+            val current = f.view.renderCacheForTest
+            val phase = current.bufferPhase
+            val sequence = current.resizeSequence
+            assertTrue(current.hasRetainableVisibleContent())
+
+            val sparse20 =
+                emptyAltFrameCache(
+                    columns = 200,
+                    rows = 52,
+                    sequence = sequence + 1,
+                    cleared = false,
+                    phase = phase,
+                    explicitBackgroundCellCount = 20,
+                )
+            edtCall { assertFalse(f.view.evaluateCandidateFrameForTest(sparse20, live = true)) }
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(600L, f.view.altResizeEmptyHoldDeadlineForTest)
+            val holdEvent = f.scheduler.events().last { it.delayMillis == 600L && !it.cancelled }
+
+            edtCall { assertFalse(f.view.evaluateCandidateFrameForTest(sparse20, live = false)) }
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(600L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertFalse(holdEvent.cancelled)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+
+            val content101 =
+                emptyAltFrameCache(
+                    columns = 200,
+                    rows = 52,
+                    sequence = sequence + 1,
+                    cleared = false,
+                    phase = phase,
+                    contentCellCount = 101,
+                )
+            edtCall { assertTrue(f.view.evaluateCandidateFrameForTest(content101, live = true)) }
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
         }
     }
 
@@ -1105,7 +1157,7 @@ class SwingTerminalViewportResizeTest {
                 f.flush()
                 assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
                 assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+                assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
                 // An explicit erase clears resizeCleared without drawing content at the new grid.
                 f.feed("\u001B[2J")
@@ -1128,7 +1180,7 @@ class SwingTerminalViewportResizeTest {
                 assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
                 assertTrue(f.view.usesStaleAltResizePaintingForTest())
                 assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+                assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
                 // Content on the new grid accepts immediately and ends the hold.
                 f.feed("N".repeat(16))
@@ -1158,7 +1210,7 @@ class SwingTerminalViewportResizeTest {
                 f.flush()
                 assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
                 assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+                assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
                 // Erase provenance and leave one residual cell with an explicit RGB background and glyph.
                 f.feed("\u001B[2J\u001B[48;2;0;0;0mX")
@@ -1204,7 +1256,7 @@ class SwingTerminalViewportResizeTest {
                 assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
                 assertTrue(f.view.usesStaleAltResizePaintingForTest())
                 assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+                assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
                 f.feed("Y".repeat(16))
                 f.flush()
@@ -1230,7 +1282,7 @@ class SwingTerminalViewportResizeTest {
             f.fireDeadline()
             f.flush()
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
 
             // Live state only: clear provenance and leave one explicit-background glyph cell.
@@ -1254,7 +1306,7 @@ class SwingTerminalViewportResizeTest {
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
             // Published path observes the same sparse cleared=false candidate.
             edtCall { f.session.requestRender(0) }
@@ -1271,7 +1323,7 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertTrue(f.view.usesStaleAltResizePaintingForTest())
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
             f.feed("Z".repeat(16))
             f.flush()
@@ -1319,7 +1371,7 @@ class SwingTerminalViewportResizeTest {
             f.fireDeadline()
             f.flush()
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
 
             // Mutate screen state without requesting publication: only the live snapshot sees cleared=false.
@@ -1333,7 +1385,7 @@ class SwingTerminalViewportResizeTest {
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
             // Publishing the same cleared=false empty frame is rejected from the published path too.
             edtCall { f.session.requestRender(0) }
@@ -1350,7 +1402,7 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertTrue(f.view.usesStaleAltResizePaintingForTest())
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
             f.feed("Z".repeat(16))
             f.flush()
@@ -1361,10 +1413,10 @@ class SwingTerminalViewportResizeTest {
     }
 
     @Test
-    fun `alt resize empty hold times out at 300ms installing the latest frame not old candidates`() {
+    fun `alt resize empty hold times out at 600ms installing the latest frame not old candidates`() {
         Fixture(10, 3).use { f ->
             val holdEvent = startAltResizeHold(f)
-            assertEquals(480L, holdEvent.due)
+            assertEquals(780L, holdEvent.due)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
 
             // Repeated empty candidate before the cap keeps the original deadline.
@@ -1373,7 +1425,7 @@ class SwingTerminalViewportResizeTest {
             f.flush()
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
 
             // A later resize before the cap also keeps the original deadline and old frame.
             f.clock.now = 260L
@@ -1385,7 +1437,7 @@ class SwingTerminalViewportResizeTest {
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
             var latestSequence = -1L
             var latestColumns = -1
             f.session.readPublishedFrame { published ->
@@ -1395,7 +1447,7 @@ class SwingTerminalViewportResizeTest {
             assertEquals(14, latestColumns)
 
             // At the original deadline, re-read and install the latest empty frame.
-            f.clock.now = 480L
+            f.clock.now = 780L
             f.fireDeadline()
             f.flush()
             assertFalse(f.view.altResizeEmptyHoldActiveForTest)
@@ -1484,7 +1536,7 @@ class SwingTerminalViewportResizeTest {
                 )
             assertFalse(f.view.evaluateCandidateFrameForTest(staleContent, live = true))
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
-            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
             assertFalse(holdEvent.cancelled)
             assertEquals(oldColumns, f.view.renderCacheForTest.terminalColumns)
             assertEquals(oldRows, f.view.renderCacheForTest.terminalRows)
@@ -2164,8 +2216,8 @@ class SwingTerminalViewportResizeTest {
         f.flush()
         assertTrue(f.view.altResizeEmptyHoldActiveForTest)
         assertTrue(f.view.usesStaleAltResizePaintingForTest())
-        assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
-        return f.scheduler.events().last { it.delayMillis == 300L && it.due == 480L }
+        assertEquals(780L, f.view.altResizeEmptyHoldDeadlineForTest)
+        return f.scheduler.events().last { it.delayMillis == 600L && it.due == 780L }
     }
 
     private class EmptyAltFrame(
@@ -2178,6 +2230,7 @@ class SwingTerminalViewportResizeTest {
         override val bufferPhase: Long = 1L,
         private val hasText: Boolean = false,
         private val sparseResidual: Boolean = false,
+        private val explicitBackgroundCellCount: Int = 0,
         private val contentCellCount: Int = 0,
     ) : TerminalRenderFrame {
         override val frameGeneration: Long = 1L
@@ -2220,12 +2273,15 @@ class SwingTerminalViewportResizeTest {
             for (column in 0 until columns) {
                 val linear = row * columns + column
                 val residualCell = sparseResidual && linear == 0
+                val explicitCell =
+                    residualCell ||
+                        (explicitBackgroundCellCount > 0 && linear < explicitBackgroundCellCount)
                 val textCell =
                     (hasText && linear == 0) ||
-                        residualCell ||
+                        explicitCell ||
                         (contentCellCount > 0 && linear < contentCellCount)
                 codeWords[codeOffset + column] = if (textCell) 'X'.code else 0
-                attrWords[attrOffset + column] = if (residualCell) sparseAttr else TerminalRenderAttrs.DEFAULT
+                attrWords[attrOffset + column] = if (explicitCell) sparseAttr else TerminalRenderAttrs.DEFAULT
                 flags[flagOffset + column] = if (textCell) TerminalRenderCellFlags.CODEPOINT else TerminalRenderCellFlags.EMPTY
                 extraAttrWords?.set(extraAttrOffset + column, TerminalRenderExtraAttrs.DEFAULT)
                 hyperlinkIds?.set(hyperlinkOffset + column, 0)
@@ -2243,6 +2299,7 @@ class SwingTerminalViewportResizeTest {
         phase: Long = 1L,
         hasText: Boolean = false,
         sparseResidual: Boolean = false,
+        explicitBackgroundCellCount: Int = 0,
         contentCellCount: Int = 0,
     ): TerminalRenderCache {
         val frame =
@@ -2256,6 +2313,7 @@ class SwingTerminalViewportResizeTest {
                 bufferPhase = phase,
                 hasText = hasText,
                 sparseResidual = sparseResidual,
+                explicitBackgroundCellCount = explicitBackgroundCellCount,
                 contentCellCount = contentCellCount,
             )
         return TerminalRenderCache(columns, rows).also { it.accept(frame) }
