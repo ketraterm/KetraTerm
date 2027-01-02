@@ -610,6 +610,93 @@ class ResizeFrameContentPolicyTest {
     }
 
     @Test
+    fun `visible content cell counts and sparse limits preserve visual definitions`() {
+        val context = RetainableHyperlinkPresentationContext()
+        val sparseFrame =
+            SyntheticFrame(160, 52) { row, column ->
+                if (row == 0 && column == 0) {
+                    SyntheticFrame.Cell(
+                        code = 'X'.code,
+                        flag = TerminalRenderCellFlags.CODEPOINT,
+                        attr =
+                            TerminalRenderAttrs.pack(
+                                backgroundKind = TerminalRenderColorKind.RGB,
+                                backgroundValue = 0,
+                            ),
+                    )
+                } else {
+                    SyntheticFrame.Cell()
+                }
+            }
+        val sparseCache = TerminalRenderCache(160, 52).also { it.accept(sparseFrame) }
+        assertTrue(sparseCache.hasRetainableVisibleContent(context))
+        assertEquals(1, sparseCache.visibleContentCellCount(context, stopAfter = 8))
+        assertEquals(8, sparseCache.altResizeSparseCellLimit())
+        assertFalse(sparseCache.hasVisibleImageContent())
+
+        val contentFrame =
+            SyntheticFrame(160, 52) { row, column ->
+                if (row == 0 && column < 9) {
+                    SyntheticFrame.Cell(code = 'A'.code, flag = TerminalRenderCellFlags.CODEPOINT)
+                } else {
+                    SyntheticFrame.Cell()
+                }
+            }
+        val contentCache = TerminalRenderCache(160, 52).also { it.accept(contentFrame) }
+        assertEquals(9, contentCache.visibleContentCellCount(context, stopAfter = 8))
+        assertEquals(8, contentCache.altResizeSparseCellLimit())
+
+        val wideFrame =
+            SyntheticFrame(200, 52) { row, column ->
+                if (row == 0 && column < 10) {
+                    SyntheticFrame.Cell(code = 'B'.code, flag = TerminalRenderCellFlags.CODEPOINT)
+                } else {
+                    SyntheticFrame.Cell()
+                }
+            }
+        val wideCache = TerminalRenderCache(200, 52).also { it.accept(wideFrame) }
+        assertEquals(10, wideCache.altResizeSparseCellLimit())
+        assertEquals(10, wideCache.visibleContentCellCount(context, stopAfter = 10))
+
+        val smallFrame =
+            SyntheticFrame(10, 3) { row, column ->
+                if (row == 0 && column == 0) {
+                    SyntheticFrame.Cell(code = 'C'.code, flag = TerminalRenderCellFlags.CODEPOINT)
+                } else {
+                    SyntheticFrame.Cell()
+                }
+            }
+        val smallCache = TerminalRenderCache(10, 3).also { it.accept(smallFrame) }
+        assertEquals(1, smallCache.altResizeSparseCellLimit())
+        assertEquals(1, smallCache.visibleContentCellCount(context, stopAfter = 1))
+
+        val decorated =
+            cache(
+                SyntheticFrame(4, 2) { row, column ->
+                    if (row == 0 && column == 0) {
+                        SyntheticFrame.Cell(
+                            code = ' '.code,
+                            flag = TerminalRenderCellFlags.CODEPOINT,
+                            attr = TerminalRenderAttrs.pack(underlineStyle = TerminalRenderUnderline.SINGLE),
+                        )
+                    } else {
+                        SyntheticFrame.Cell()
+                    }
+                },
+            )
+        assertEquals(1, decorated.visibleContentCellCount(context, stopAfter = 1))
+
+        val imageFrame =
+            SyntheticFrame(
+                columns = 4,
+                rows = 2,
+                placements = listOf(SyntheticFrame.Placement(column = 0.0, row = 0.0, width = 2.0, height = 1.0)),
+            )
+        assertTrue(cache(imageFrame).hasVisibleImageContent())
+        assertFalse(cache(SyntheticFrame(4, 2)).hasVisibleImageContent())
+    }
+
+    @Test
     fun `remainder helper resets per paint so sessions never share previous runs`() {
         val black = 0xff000000.toInt()
         val red = 0xffff0000.toInt()

@@ -600,100 +600,95 @@ internal fun TerminalRenderCache.hasRetainableVisibleContent(
         var index = offset
         var column = 0
         while (index < end) {
-            val attr = attrWords[index]
-            val cellBackground = palette.background(attr)
-            // The background painter fills every column from cell attributes,
-            // regardless of whether a glyph is drawable for that cell.
-            if (TerminalRenderAttrs.backgroundKind(attr) != TerminalRenderColorKind.DEFAULT ||
-                TerminalRenderAttrs.isInverse(attr)
+            if (cellHasRetainableVisibleContent(
+                    index = index,
+                    row = row,
+                    column = column,
+                    attr = attrWords[index],
+                    cellBackground = palette.background(attrWords[index]),
+                    flag = flags[index],
+                    extraAttrCount = extraAttrCount,
+                    codeCount = codeCount,
+                    clusterRefCount = clusterRefCount,
+                    clusterCodePointCount = clusterCodePointCount,
+                    hyperlinkContext = hyperlinkContext,
+                )
             ) {
                 return true
-            }
-            val flag = flags[index]
-            if (TerminalRenderAttrs.isInvisible(attr)) {
-                // Painters suppress glyphs, text decorations and hyperlink text/background
-                // for invisible cells; only their cell background (checked above) remains.
-                index++
-                column++
-                continue
-            }
-            val hyperlinkStyle = resolveHyperlinkStyle(this, index, row, column, flag, hyperlinkContext)
-            val hyperlinkBackground = hyperlinkStyle?.backgroundArgb
-            if (hyperlinkBackground != null &&
-                isVisibleHyperlinkDecorationColor(hyperlinkBackground, cellBackground)
-            ) {
-                // Hyperlink backgrounds paint for every cell with a link ID, including
-                // non-drawable cells, when not text-hidden.
-                return true
-            }
-            val drawableText =
-                flag and TerminalRenderCellFlags.CODEPOINT != 0 ||
-                    flag and TerminalRenderCellFlags.CLUSTER != 0
-            if (!drawableText) {
-                index++
-                column++
-                continue
-            }
-            val extraAttr = if (index < extraAttrCount) extraAttrWords[index] else TerminalRenderExtraAttrs.DEFAULT
-            if (TerminalRenderAttrs.underlineStyle(attr) != TerminalRenderUnderline.NONE ||
-                TerminalRenderAttrs.isStrikethrough(attr) ||
-                TerminalRenderExtraAttrs.isOverline(extraAttr)
-            ) {
-                // Visible text-run decorations paint even on an otherwise blank glyph cell.
-                return true
-            }
-            val blankGlyph =
-                if (flag and TerminalRenderCellFlags.CODEPOINT != 0) {
-                    val codePoint = if (index < codeCount) codeWords[index] else 0
-                    isBlankTerminalGlyphCodePoint(codePoint)
-                } else {
-                    val ref = if (index < clusterRefCount) clusterRefs[index] else 0L
-                    if (ref == 0L) {
-                        // Unknown cluster data cannot prove the cluster is blank.
-                        false
-                    } else {
-                        val clusterOffset = clusterOffset(ref)
-                        val clusterLength = clusterLength(ref)
-                        if (clusterLength <= 0 ||
-                            clusterOffset < 0 ||
-                            clusterOffset > clusterCodePointCount - clusterLength
-                        ) {
-                            false
-                        } else {
-                            var blank = true
-                            var cpIndex = clusterOffset
-                            val cpEnd = clusterOffset + clusterLength
-                            while (cpIndex < cpEnd) {
-                                if (!isBlankTerminalGlyphCodePoint(clusterCodepoints[cpIndex])) {
-                                    blank = false
-                                    break
-                                }
-                                cpIndex++
-                            }
-                            blank
-                        }
-                    }
-                }
-            if (!blankGlyph) return true
-            // A visible hyperlink underline paints on blank glyph cells too, but only
-            // when the cell has no terminal underline style (handled above) and the
-            // resolved style/thickness/color produce pixels over the cell background.
-            if (hyperlinkStyle != null) {
-                val underlineStyle = hyperlinkStyle.underlineStyle ?: TerminalRenderUnderline.NONE
-                if (underlineStyle != TerminalRenderUnderline.NONE && hyperlinkStyle.underlineThickness > 0) {
-                    val underlineColor =
-                        hyperlinkStyle.underlineArgb
-                            ?: hyperlinkStyle.foregroundArgb
-                            ?: palette.foreground(attr)
-                    if (isVisibleHyperlinkDecorationColor(underlineColor, cellBackground)) {
-                        return true
-                    }
-                }
             }
             index++
             column++
         }
     }
+    return hasVisibleImageContent(gridColumns, gridRows)
+}
+
+/**
+ * Counts visible content cells using the same visual definition as
+ * [hasRetainableVisibleContent]. Scans stop as soon as [stopAfter] is exceeded,
+ * returning at most `stopAfter + 1`, so normal content frames stay cheap.
+ */
+internal fun TerminalRenderCache.visibleContentCellCount(
+    hyperlinkContext: RetainableHyperlinkPresentationContext,
+    stopAfter: Int,
+): Int {
+    if (!hasFrame) return 0
+    if (columns <= 0 || rows <= 0) return 0
+    val gridColumns = if (terminalColumns > 0) minOf(terminalColumns, columns) else columns
+    val gridRows = if (terminalRows > 0) minOf(terminalRows, rows) else rows
+    if (gridColumns <= 0 || gridRows <= 0) return 0
+    val limit = stopAfter.coerceAtLeast(0)
+    val flagCount = flags.size
+    val attrCount = attrWords.size
+    val extraAttrCount = extraAttrWords.size
+    val codeCount = codeWords.size
+    val clusterRefCount = clusterRefs.size
+    val clusterCodePointCount = clusterCodepoints.size
+    var count = 0
+    for (row in 0 until gridRows) {
+        val offset = rowOffset(row)
+        val end = offset + gridColumns
+        if (offset < 0 || end > flagCount || end > attrCount) continue
+        var index = offset
+        var column = 0
+        while (index < end) {
+            if (cellHasRetainableVisibleContent(
+                    index = index,
+                    row = row,
+                    column = column,
+                    attr = attrWords[index],
+                    cellBackground = palette.background(attrWords[index]),
+                    flag = flags[index],
+                    extraAttrCount = extraAttrCount,
+                    codeCount = codeCount,
+                    clusterRefCount = clusterRefCount,
+                    clusterCodePointCount = clusterCodePointCount,
+                    hyperlinkContext = hyperlinkContext,
+                )
+            ) {
+                count++
+                if (count > limit) return count
+            }
+            index++
+            column++
+        }
+    }
+    return count
+}
+
+/** Whether any image placement covers the visible terminal grid. */
+internal fun TerminalRenderCache.hasVisibleImageContent(): Boolean {
+    if (!hasFrame || columns <= 0 || rows <= 0) return false
+    val gridColumns = if (terminalColumns > 0) minOf(terminalColumns, columns) else columns
+    val gridRows = if (terminalRows > 0) minOf(terminalRows, rows) else rows
+    if (gridColumns <= 0 || gridRows <= 0) return false
+    return hasVisibleImageContent(gridColumns, gridRows)
+}
+
+internal fun TerminalRenderCache.hasVisibleImageContent(
+    gridColumns: Int,
+    gridRows: Int,
+): Boolean {
     val placementCount = images.size
     for (index in 0 until placementCount) {
         val width = images.width(index)
@@ -707,6 +702,117 @@ internal fun TerminalRenderCache.hasRetainableVisibleContent(
         val top = maxOf(row, images.clipTop(index), 0.0)
         val bottom = minOf(row + height, images.clipBottom(index), gridRows.toDouble())
         if (bottom > top) return true
+    }
+    return false
+}
+
+/**
+ * Conservative per-frame sparse-cell threshold for an alt resize transition.
+ * Large terminals allow a few residual cells; small grids tighten to one cell.
+ */
+internal fun TerminalRenderCache.altResizeSparseCellLimit(): Int {
+    if (!hasFrame || columns <= 0 || rows <= 0) return 0
+    val gridColumns = if (terminalColumns > 0) minOf(terminalColumns, columns) else columns
+    val gridRows = if (terminalRows > 0) minOf(terminalRows, rows) else rows
+    if (gridColumns <= 0 || gridRows <= 0) return 0
+    val byWidth = maxOf(4, gridColumns / 20).toLong()
+    val byArea = maxOf(1L, gridColumns.toLong() * gridRows.toLong() / 100L)
+    return minOf(byWidth, byArea).coerceAtMost(Int.MAX_VALUE.toLong()).toInt().coerceAtLeast(1)
+}
+
+private fun TerminalRenderCache.cellHasRetainableVisibleContent(
+    index: Int,
+    row: Int,
+    column: Int,
+    attr: Long,
+    cellBackground: Int,
+    flag: Int,
+    extraAttrCount: Int,
+    codeCount: Int,
+    clusterRefCount: Int,
+    clusterCodePointCount: Int,
+    hyperlinkContext: RetainableHyperlinkPresentationContext,
+): Boolean {
+    // The background painter fills every column from cell attributes,
+    // regardless of whether a glyph is drawable for that cell.
+    if (TerminalRenderAttrs.backgroundKind(attr) != TerminalRenderColorKind.DEFAULT ||
+        TerminalRenderAttrs.isInverse(attr)
+    ) {
+        return true
+    }
+    if (TerminalRenderAttrs.isInvisible(attr)) {
+        // Painters suppress glyphs, text decorations and hyperlink text/background
+        // for invisible cells; only their cell background (checked above) remains.
+        return false
+    }
+    val hyperlinkStyle = resolveHyperlinkStyle(this, index, row, column, flag, hyperlinkContext)
+    val hyperlinkBackground = hyperlinkStyle?.backgroundArgb
+    if (hyperlinkBackground != null &&
+        isVisibleHyperlinkDecorationColor(hyperlinkBackground, cellBackground)
+    ) {
+        // Hyperlink backgrounds paint for every cell with a link ID, including
+        // non-drawable cells, when not text-hidden.
+        return true
+    }
+    val drawableText =
+        flag and TerminalRenderCellFlags.CODEPOINT != 0 ||
+            flag and TerminalRenderCellFlags.CLUSTER != 0
+    if (!drawableText) return false
+    val extraAttr = if (index < extraAttrCount) extraAttrWords[index] else TerminalRenderExtraAttrs.DEFAULT
+    if (TerminalRenderAttrs.underlineStyle(attr) != TerminalRenderUnderline.NONE ||
+        TerminalRenderAttrs.isStrikethrough(attr) ||
+        TerminalRenderExtraAttrs.isOverline(extraAttr)
+    ) {
+        // Visible text-run decorations paint even on an otherwise blank glyph cell.
+        return true
+    }
+    val blankGlyph =
+        if (flag and TerminalRenderCellFlags.CODEPOINT != 0) {
+            val codePoint = if (index < codeCount) codeWords[index] else 0
+            isBlankTerminalGlyphCodePoint(codePoint)
+        } else {
+            val ref = if (index < clusterRefCount) clusterRefs[index] else 0L
+            if (ref == 0L) {
+                // Unknown cluster data cannot prove the cluster is blank.
+                false
+            } else {
+                val clusterOffset = clusterOffset(ref)
+                val clusterLength = clusterLength(ref)
+                if (clusterLength <= 0 ||
+                    clusterOffset < 0 ||
+                    clusterOffset > clusterCodePointCount - clusterLength
+                ) {
+                    false
+                } else {
+                    var blank = true
+                    var cpIndex = clusterOffset
+                    val cpEnd = clusterOffset + clusterLength
+                    while (cpIndex < cpEnd) {
+                        if (!isBlankTerminalGlyphCodePoint(clusterCodepoints[cpIndex])) {
+                            blank = false
+                            break
+                        }
+                        cpIndex++
+                    }
+                    blank
+                }
+            }
+        }
+    if (!blankGlyph) return true
+    // A visible hyperlink underline paints on blank glyph cells too, but only
+    // when the cell has no terminal underline style (handled above) and the
+    // resolved style/thickness/color produce pixels over the cell background.
+    if (hyperlinkStyle != null) {
+        val underlineStyle = hyperlinkStyle.underlineStyle ?: TerminalRenderUnderline.NONE
+        if (underlineStyle != TerminalRenderUnderline.NONE && hyperlinkStyle.underlineThickness > 0) {
+            val underlineColor =
+                hyperlinkStyle.underlineArgb
+                    ?: hyperlinkStyle.foregroundArgb
+                    ?: palette.foreground(attr)
+            if (isVisibleHyperlinkDecorationColor(underlineColor, cellBackground)) {
+                return true
+            }
+        }
     }
     return false
 }

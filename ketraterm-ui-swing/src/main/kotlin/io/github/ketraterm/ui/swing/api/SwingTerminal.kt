@@ -37,8 +37,11 @@ import io.github.ketraterm.ui.swing.ViewportResizeScheduledHandle
 import io.github.ketraterm.ui.swing.ViewportResizeScheduler
 import io.github.ketraterm.ui.swing.ViewportResizeTarget
 import io.github.ketraterm.ui.swing.ViewportResizeToken
+import io.github.ketraterm.ui.swing.altResizeSparseCellLimit
 import io.github.ketraterm.ui.swing.cleanupSwingResources
 import io.github.ketraterm.ui.swing.hasRetainableVisibleContent
+import io.github.ketraterm.ui.swing.hasVisibleImageContent
+import io.github.ketraterm.ui.swing.visibleContentCellCount
 import io.github.ketraterm.ui.swing.input.*
 import io.github.ketraterm.ui.swing.preserveSwingFailure
 import io.github.ketraterm.ui.swing.render.*
@@ -5982,7 +5985,6 @@ public open class SwingTerminal
             allowExpiredToken: Long = 0L,
         ): Boolean {
             if (candidate.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
-            if (candidate.hasRetainableVisibleContent(hyperlinkPresentationContextFor(candidate))) return false
             val current = renderCache
             if (!current.hasFrame || current.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
             if (!current.hasRetainableVisibleContent(hyperlinkPresentationContextFor(current))) return false
@@ -6002,7 +6004,14 @@ public open class SwingTerminal
             ) {
                 return false
             }
-            return true
+            if (candidate.hasVisibleImageContent()) return false
+            val sparseLimit = candidate.altResizeSparseCellLimit()
+            val contentCells =
+                candidate.visibleContentCellCount(
+                    hyperlinkContext = hyperlinkPresentationContextFor(candidate),
+                    stopAfter = sparseLimit,
+                )
+            return contentCells <= sparseLimit
         }
 
         /**

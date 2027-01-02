@@ -823,7 +823,7 @@ class SwingTerminalViewportResizeTest {
             assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest, "continued resize does not reset the hold")
 
             // Application content clears resizeCleared and installs normally before the cap.
-            f.feed("B")
+            f.feed("CONTENT-B")
             f.flush()
             assertFalse(f.view.renderCacheForTest.activeBuffer == io.github.ketraterm.render.api.TerminalRenderBufferKind.PRIMARY)
             assertEquals(14, f.view.renderCacheForTest.terminalColumns)
@@ -930,7 +930,7 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.usesStaleAltResizePaintingForTest())
 
             // Application output installs at the new geometry.
-            f.feed("C")
+            f.feed("CONTENT-C")
             f.flush()
             assertEquals(12, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
@@ -986,6 +986,34 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.shouldRejectAltResizeEmptyCandidateForTest(changedGrid))
             val cleared = emptyAltFrameCache(10, 3, sequence, cleared = true, phase = phase)
             assertTrue(f.view.shouldRejectAltResizeEmptyCandidateForTest(cleared))
+            val sparseNewSequence =
+                emptyAltFrameCache(10, 3, sequence + 1, cleared = false, phase = phase, sparseResidual = true)
+            assertTrue(
+                f.view.shouldRejectAltResizeEmptyCandidateForTest(sparseNewSequence),
+                "one residual background+glyph cell must still count as a resize clear candidate",
+            )
+            val sparseChangedGrid =
+                emptyAltFrameCache(12, 3, sequence, cleared = false, phase = phase, sparseResidual = true)
+            assertTrue(f.view.shouldRejectAltResizeEmptyCandidateForTest(sparseChangedGrid))
+            val sparseSameGrid =
+                emptyAltFrameCache(10, 3, sequence, cleared = false, phase = phase, sparseResidual = true)
+            assertFalse(
+                f.view.shouldRejectAltResizeEmptyCandidateForTest(sparseSameGrid),
+                "a sparse normal frame on the same grid has no resize evidence and must not be held",
+            )
+            val largeContentTransition =
+                emptyAltFrameCache(
+                    12,
+                    3,
+                    sequence,
+                    cleared = false,
+                    phase = phase,
+                    contentCellCount = 16,
+                )
+            assertFalse(
+                f.view.shouldRejectAltResizeEmptyCandidateForTest(largeContentTransition),
+                "a real content frame above the sparse limit must be accepted during a transition",
+            )
             val overscanOnly =
                 emptyAltFrameCache(
                     columns = 10,
@@ -1011,6 +1039,52 @@ class SwingTerminalViewportResizeTest {
                     phase = phase,
                 )
             assertFalse(f.view.shouldRejectAltResizeEmptyCandidateForTest(invalidGeometry))
+        }
+    }
+
+    @Test
+    fun `sparse residual candidate alone starts resize hold and large content ends it`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-A")
+            f.flush()
+            val current = f.view.renderCacheForTest
+            val phase = current.bufferPhase
+            val sequence = current.resizeSequence
+            assertTrue(current.hasRetainableVisibleContent())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+
+            val sparseCandidate =
+                emptyAltFrameCache(
+                    columns = 12,
+                    rows = 3,
+                    sequence = sequence + 1,
+                    cleared = false,
+                    phase = phase,
+                    sparseResidual = true,
+                )
+            edtCall { assertFalse(f.view.evaluateCandidateFrameForTest(sparseCandidate, live = true)) }
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(300L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            val holdEvent = f.scheduler.events().last { it.delayMillis == 300L && !it.cancelled }
+
+            val largeContent =
+                emptyAltFrameCache(
+                    columns = 12,
+                    rows = 3,
+                    sequence = sequence + 1,
+                    cleared = false,
+                    phase = phase,
+                    contentCellCount = 16,
+                )
+            edtCall { assertTrue(f.view.evaluateCandidateFrameForTest(largeContent, live = true)) }
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
         }
     }
 
@@ -1057,13 +1131,177 @@ class SwingTerminalViewportResizeTest {
                 assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
 
                 // Content on the new grid accepts immediately and ends the hold.
-                f.feed("N")
+                f.feed("N".repeat(16))
                 f.flush()
                 assertEquals(targetColumns, f.view.renderCacheForTest.terminalColumns)
                 assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
                 assertFalse(f.view.usesStaleAltResizePaintingForTest())
                 assertFalse(f.view.altResizeEmptyHoldActiveForTest)
             }
+        }
+    }
+
+    @Test
+    fun `resizeCleared false sparse residual candidate is rejected in both directions and ends on content`() {
+        for ((initialColumns, targetColumns) in listOf(10 to 12, 14 to 10)) {
+            Fixture(initialColumns, 3).use { f ->
+                edtCall { f.view.size = f.view.preferredGridSize(initialColumns, 3) }
+                f.bind()
+                f.flush()
+                f.connector.resizes.clear()
+                f.feed("\u001B[?1049hALT-A")
+                f.flush()
+                val oldSequence = f.view.renderCacheForTest.resizeSequence
+                f.resizeComponent(targetColumns, 3)
+                f.clock.now = 180L
+                f.fireDeadline()
+                f.flush()
+                assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+                assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+                // Erase provenance and leave one residual cell with an explicit RGB background and glyph.
+                f.feed("\u001B[2J\u001B[48;2;0;0;0mX")
+                f.flush()
+                var publishedCleared = true
+                var publishedSequence = -1L
+                var publishedColumns = -1
+                var publishedRows = -1
+                var glyphCells = 0
+                var backgroundCells = 0
+                f.session.readPublishedFrame { frame ->
+                    publishedCleared = frame.resizeCleared
+                    publishedSequence = frame.resizeSequence
+                    publishedColumns = frame.terminalColumns
+                    publishedRows = frame.terminalRows
+                    val gridColumns = minOf(frame.terminalColumns, frame.columns)
+                    val gridRows = minOf(frame.terminalRows, frame.rows)
+                    for (row in 0 until gridRows) {
+                        val offset = frame.rowOffset(row)
+                        for (column in 0 until gridColumns) {
+                            val index = offset + column
+                            val attr = frame.attrWords[index]
+                            val flag = frame.flags[index]
+                            if (flag and TerminalRenderCellFlags.CODEPOINT != 0 && frame.codeWords[index] == 'X'.code) {
+                                glyphCells++
+                            }
+                            if (TerminalRenderAttrs.backgroundKind(attr) != TerminalRenderColorKind.DEFAULT) {
+                                backgroundCells++
+                            }
+                        }
+                    }
+                }
+                assertFalse(publishedCleared)
+                assertEquals(targetColumns, publishedColumns)
+                assertEquals(3, publishedRows)
+                assertTrue(publishedSequence > oldSequence)
+                assertEquals(1, glyphCells)
+                assertEquals(1, backgroundCells)
+
+                // The sparse residual candidate is rejected; old content and the original hold remain.
+                assertEquals(initialColumns, f.view.renderCacheForTest.terminalColumns)
+                assertEquals(3, f.view.renderCacheForTest.terminalRows)
+                assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+                assertTrue(f.view.usesStaleAltResizePaintingForTest())
+                assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+                f.feed("Y".repeat(16))
+                f.flush()
+                assertEquals(targetColumns, f.view.renderCacheForTest.terminalColumns)
+                assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+                assertFalse(f.view.usesStaleAltResizePaintingForTest())
+                assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            }
+        }
+    }
+
+    @Test
+    fun `published and live paths both hold sparse residual candidates`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-A")
+            f.flush()
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+
+            // Live state only: clear provenance and leave one explicit-background glyph cell.
+            val sparse = "\u001B[2J\u001B[48;2;0;0;0mX".encodeToByteArray()
+            f.session.onBytes(sparse, 0, sparse.size)
+            f.flush()
+            val liveCache = TerminalRenderCache(12, 3)
+            f.session.readRenderFrame { frame -> liveCache.accept(frame) }
+            assertFalse(liveCache.resizeCleared)
+            var liveGlyphs = 0
+            val liveGridColumns = minOf(liveCache.terminalColumns, liveCache.columns)
+            for (column in 0 until liveGridColumns) {
+                if (liveCache.flags[column] and TerminalRenderCellFlags.CODEPOINT != 0 &&
+                    liveCache.codeWords[column] == 'X'.code
+                ) {
+                    liveGlyphs++
+                }
+            }
+            assertEquals(1, liveGlyphs)
+            edtCall { f.view.refreshRenderCacheForTest(live = true) }
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+            // Published path observes the same sparse cleared=false candidate.
+            edtCall { f.session.requestRender(0) }
+            f.flush()
+            var publishedCleared = true
+            var publishedColumns = -1
+            f.session.readPublishedFrame { published ->
+                publishedCleared = published.resizeCleared
+                publishedColumns = published.terminalColumns
+            }
+            assertFalse(publishedCleared)
+            assertEquals(12, publishedColumns)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+            f.feed("Z".repeat(16))
+            f.flush()
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+        }
+    }
+
+    @Test
+    fun `large content frame above sparse limit accepts immediately during resize transition`() {
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            f.clock.now = 250L
+            f.feed("L".repeat(16))
+            f.flush()
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
+            var publishedCleared = true
+            var publishedColumns = -1
+            f.session.readPublishedFrame { published ->
+                publishedCleared = published.resizeCleared
+                publishedColumns = published.terminalColumns
+            }
+            assertFalse(publishedCleared)
+            assertEquals(12, publishedColumns)
         }
     }
 
@@ -1114,7 +1352,7 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.altResizeEmptyHoldActiveForTest)
             assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
 
-            f.feed("Z")
+            f.feed("Z".repeat(16))
             f.flush()
             assertEquals(12, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
@@ -1176,7 +1414,7 @@ class SwingTerminalViewportResizeTest {
         Fixture(10, 3).use { f ->
             val holdEvent = startAltResizeHold(f)
             f.clock.now = 300L
-            f.feed("B")
+            f.feed("B".repeat(16))
             f.flush()
             assertEquals(12, f.view.renderCacheForTest.terminalColumns)
             assertEquals(3, f.view.renderCacheForTest.terminalRows)
@@ -1361,6 +1599,18 @@ class SwingTerminalViewportResizeTest {
             assertFalse(f.view.usesStaleAltResizePaintingForTest())
             assertFalse(f.view.altResizeEmptyHoldActiveForTest)
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+
+            // A sparse one-cell normal frame on the same grid has no resize evidence and installs immediately.
+            f.feed("OLD")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            f.feed("\u001B[2J\u001B[48;2;0;0;0mX")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(sequence, f.view.renderCacheForTest.resizeSequence)
         }
     }
 
@@ -1927,6 +2177,8 @@ class SwingTerminalViewportResizeTest {
         override val terminalRows: Int = rows,
         override val bufferPhase: Long = 1L,
         private val hasText: Boolean = false,
+        private val sparseResidual: Boolean = false,
+        private val contentCellCount: Int = 0,
     ) : TerminalRenderFrame {
         override val frameGeneration: Long = 1L
         override val structureGeneration: Long = 1L
@@ -1960,10 +2212,20 @@ class SwingTerminalViewportResizeTest {
             clusterSink: io.github.ketraterm.render.api.TerminalRenderClusterSink?,
             clusterDataSink: io.github.ketraterm.render.api.TerminalRenderClusterDataSink?,
         ) {
+            val sparseAttr =
+                TerminalRenderAttrs.pack(
+                    backgroundKind = TerminalRenderColorKind.RGB,
+                    backgroundValue = 0,
+                )
             for (column in 0 until columns) {
-                val textCell = hasText && row == 0 && column == 0
+                val linear = row * columns + column
+                val residualCell = sparseResidual && linear == 0
+                val textCell =
+                    (hasText && linear == 0) ||
+                        residualCell ||
+                        (contentCellCount > 0 && linear < contentCellCount)
                 codeWords[codeOffset + column] = if (textCell) 'X'.code else 0
-                attrWords[attrOffset + column] = TerminalRenderAttrs.DEFAULT
+                attrWords[attrOffset + column] = if (residualCell) sparseAttr else TerminalRenderAttrs.DEFAULT
                 flags[flagOffset + column] = if (textCell) TerminalRenderCellFlags.CODEPOINT else TerminalRenderCellFlags.EMPTY
                 extraAttrWords?.set(extraAttrOffset + column, TerminalRenderExtraAttrs.DEFAULT)
                 hyperlinkIds?.set(hyperlinkOffset + column, 0)
@@ -1980,6 +2242,8 @@ class SwingTerminalViewportResizeTest {
         terminalRows: Int = rows,
         phase: Long = 1L,
         hasText: Boolean = false,
+        sparseResidual: Boolean = false,
+        contentCellCount: Int = 0,
     ): TerminalRenderCache {
         val frame =
             EmptyAltFrame(
@@ -1991,6 +2255,8 @@ class SwingTerminalViewportResizeTest {
                 terminalRows = terminalRows,
                 bufferPhase = phase,
                 hasText = hasText,
+                sparseResidual = sparseResidual,
+                contentCellCount = contentCellCount,
             )
         return TerminalRenderCache(columns, rows).also { it.accept(frame) }
     }
