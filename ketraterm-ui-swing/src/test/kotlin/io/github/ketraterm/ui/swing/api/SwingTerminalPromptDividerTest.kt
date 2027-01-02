@@ -713,6 +713,11 @@ class SwingTerminalPromptDividerTest {
                     f.component.bind(replacement)
                     worker.scheduler.runCurrent()
                     f.flush()
+                    // The binding target differs from the initial 8x3 startup grid, so the
+                    // mismatched startup frame is suppressed until the resize applies and
+                    // the replacement session publishes its matching target frame.
+                    worker.scheduler.runCurrent()
+                    f.flush()
                     val bounds = Rectangle()
                     assertTrue(f.component.copyCellBounds(0, 0, bounds))
                     assertEquals(0, bounds.x)
@@ -1142,6 +1147,9 @@ class SwingTerminalPromptDividerTest {
             component.size = component.preferredGridSize(columns, rows)
             val event = ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED)
             component.componentListeners.forEach { it.componentResized(event) }
+            // These prompt-geometry tests exercise immediate resize results; automatic
+            // coalescing timing is covered separately.
+            component.resizeSessionToVisibleGrid()
         }
 
         fun runWorker() = worker.scheduler.runCurrent()

@@ -28,7 +28,16 @@ import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.session.*
 import io.github.ketraterm.ui.swing.SessionMutationQueue
 import io.github.ketraterm.ui.swing.SessionSettingsState
+import io.github.ketraterm.ui.swing.RetainableHyperlinkPresentationContext
+import io.github.ketraterm.ui.swing.ViewportResizeClock
+import io.github.ketraterm.ui.swing.ViewportResizeCoalescer
+import io.github.ketraterm.ui.swing.ViewportResizeDeadlineKind
+import io.github.ketraterm.ui.swing.ViewportResizeRequestKind
+import io.github.ketraterm.ui.swing.ViewportResizeScheduler
+import io.github.ketraterm.ui.swing.ViewportResizeTarget
+import io.github.ketraterm.ui.swing.ViewportResizeToken
 import io.github.ketraterm.ui.swing.cleanupSwingResources
+import io.github.ketraterm.ui.swing.hasRetainableVisibleContent
 import io.github.ketraterm.ui.swing.input.*
 import io.github.ketraterm.ui.swing.preserveSwingFailure
 import io.github.ketraterm.ui.swing.render.*
@@ -405,8 +414,60 @@ public open class SwingTerminal
         private var lastResizedPixelWidth: Int = NO_RESIZE_DIMENSION
         private var lastResizedPixelHeight: Int = NO_RESIZE_DIMENSION
 
+        internal fun setViewportResizeTimingHooks(
+            clock: ViewportResizeClock,
+            scheduler: ViewportResizeScheduler,
+        ) {
+            viewportResizeClock = clock
+            viewportResizeScheduler = scheduler
+        }
+
+        internal fun refreshRenderCacheForTest(live: Boolean = false) {
+            val bound = session ?: return
+            refreshRenderCacheFromSession(bound, live)
+        }
+
+        internal fun handlePublishedFrameForTest() {
+            handlePublishedFrameOnEdt()
+        }
+
+        internal val renderCacheForTest: TerminalRenderCache get() = renderCache
+        internal val outstandingViewportResizeRequestsForTest: Int get() = resizeCoalescer.outstandingCount
+        internal val installedViewportResizeTargetForTest: ViewportResizeTarget? get() = resizeCoalescer.lastInstalledTarget()
+        internal val pendingViewportResizeTargetForTest: ViewportResizeTarget? get() = resizeCoalescer.pendingObservation?.target
+        internal val pendingViewportRetryAtForTest: Long? get() = resizeCoalescer.retryScheduledAt
+        internal fun usesStaleAltResizePaintingForTest(): Boolean = shouldPaintStaleAltResizeFrameOnEdt()
+
         // EDT-owned outstanding requests prevent cached-size checks from losing a resize back to the installed size.
         private var pendingGeometryRequests = 0
+        internal var viewportResizeClock: ViewportResizeClock = ViewportResizeClock { System.nanoTime() / 1_000_000L }
+        internal var viewportResizeScheduler: ViewportResizeScheduler =
+            io.github.ketraterm.ui.swing.SwingViewportResizeScheduler
+        private val resizeCoalescer =
+            ViewportResizeCoalescer(
+                clock = ViewportResizeClock { viewportResizeClock.nowMillis() },
+                scheduler = ViewportResizeScheduler { delay, action -> viewportResizeScheduler.schedule(delay, action) },
+                onDeadline = { kind, target, _ -> onViewportResizeDeadlineOnEdt(kind, target) },
+            )
+        private var geometryStackDepth = 0
+        private var geometryEvaluationRequested = false
+        private var geometryEvaluationDriving = false
+        private var geometryNeedsRecoveryRetry = false
+        private var rejectionWaitingForOutstanding = false
+        private var automaticRetryDeadlineReady = false
+        private var automaticRetryDeadlineTarget: ViewportResizeTarget? = null
+        private var lastInstalledFrameResizeSequence = 0L
+        private var installedFrameBinding: Any? = null
+        private var altResizeStaleHold = false
+
+        private enum class InitialBindState { NONE, AWAITING_POSITIVE_SIZE, PENDING, ACKNOWLEDGED }
+
+        private var initialBindState = InitialBindState.NONE
+        private var initialBindBinding: Any? = null
+        private var initialBindTarget: ViewportResizeTarget? = null
+        private var initialBindCallback: ((Throwable?) -> Unit)? = null
+        private var initialBindCallbackDelivered = false
+        private var initialBindToken: ViewportResizeToken? = null
         private val unbindRunnable = Runnable { unbindOnEdt() }
         private val componentJob = SupervisorJob()
         private val uiCoroutineDispatcher =
@@ -528,6 +589,7 @@ public open class SwingTerminal
                 rows = settings.rows,
                 rowCapacityReserve = TRANSIENT_RENDER_ROW_RESERVE,
             )
+        private val liveCandidateRenderCache = TerminalRenderCache(settings.columns, settings.rows)
         private val shellIntegrationDecorations = TerminalShellIntegrationViewportDecorations()
         private val scrollbarOverlay = TerminalScrollbarOverlay(chrome)
         private val stickyCommandHeader = StickyCommandHeader(chrome, hostServices.fontResolver)
@@ -1053,11 +1115,186 @@ public open class SwingTerminal
         private val resizeListener =
             object : ComponentAdapter() {
                 override fun componentResized(event: ComponentEvent) {
-                    if (resizeSessionToVisibleGridOnEdt()) {
-                        session?.let(::requestRenderFromSession)
+                    onComponentResizedOnEdt()
+                }
+
+                override fun componentShown(event: ComponentEvent) {
+                    onComponentShownOnEdt()
+                }
+
+                override fun componentHidden(event: ComponentEvent) {
+                    onComponentHiddenOnEdt()
+                }
+            }
+
+        private fun onComponentResizedOnEdt() {
+            if (disposed) return
+            repaint()
+            val boundSession = session
+            if (boundSession != null && boundSession.state.value is TerminalSessionState.Closed) {
+                // Closed output is retained presentation: refresh its bottom-anchored window
+                // for the new bounds without scheduling any transport resize.
+                resizeCoalescer.cancelPending()
+                resizeCoalescer.cancelRetry()
+                requestRenderFromSession(boundSession)
+                return
+            }
+            val target = computeVisibleResizeTargetOnEdt()
+            if (target == null) {
+                resizeCoalescer.observeAutomatic(null)
+                if (initialBindState == InitialBindState.PENDING) {
+                    initialBindState = InitialBindState.AWAITING_POSITIVE_SIZE
+                    initialBindTarget = null
+                }
+                return
+            }
+            when (initialBindState) {
+                InitialBindState.AWAITING_POSITIVE_SIZE -> {
+                    initialBindState = InitialBindState.PENDING
+                    initialBindTarget = target
+                    resizeCoalescer.observeInitial(target)
+                    submitInitialLatestOnEdt()
+                }
+                InitialBindState.PENDING -> {
+                    initialBindTarget = target
+                    resizeCoalescer.observeInitial(target)
+                    submitInitialLatestOnEdt()
+                }
+                else -> resizeCoalescer.observeAutomatic(target)
+            }
+        }
+
+        private fun onComponentShownOnEdt() {
+            if (disposed || session == null) return
+            if (!resizeCoalescer.isActive) {
+                reattachResizeStateOnEdt()
+            } else {
+                val target = computeVisibleResizeTargetOnEdt() ?: return
+                if (initialBindState == InitialBindState.PENDING ||
+                    initialBindState == InitialBindState.AWAITING_POSITIVE_SIZE
+                ) {
+                    initialBindState = InitialBindState.PENDING
+                    initialBindTarget = target
+                    resizeCoalescer.observeInitial(target)
+                    submitInitialLatestOnEdt()
+                } else {
+                    resizeCoalescer.observeAutomatic(target)
+                }
+            }
+        }
+
+        private fun onComponentHiddenOnEdt() {
+            if (disposed) return
+            resizeCoalescer.detach()
+            altResizeStaleHold = false
+        }
+
+        private fun reattachResizeStateOnEdt() {
+            if (disposed) return
+            val bound = session ?: return
+            val binding = bindingIdentity
+            if (!binding.get()) return
+            val target = computeVisibleResizeTargetOnEdt()
+            val actual = readActualSessionGridOnEdt(bound)
+            val actualMatches = target != null &&
+                actual != null &&
+                actual.metadataAvailable &&
+                actual.columns == target.columns &&
+                actual.rows == target.rows
+            resizeCoalescer.attach(binding, target, acknowledgeActualGrid = actualMatches)
+            if (target == null) return
+            when (initialBindState) {
+                InitialBindState.AWAITING_POSITIVE_SIZE, InitialBindState.PENDING -> {
+                    initialBindState = InitialBindState.PENDING
+                    initialBindTarget = target
+                    if (actualMatches) {
+                        acknowledgeInitialBindingOnEdt(target)
+                    } else {
+                        submitInitialLatestOnEdt()
+                    }
+                }
+                InitialBindState.ACKNOWLEDGED -> {
+                    if (!actualMatches) resizeCoalescer.observeAutomatic(target)
+                }
+                InitialBindState.NONE -> {
+                    if (actualMatches) {
+                        resizeCoalescer.acknowledgeInstalled(target)
+                    } else {
+                        resizeCoalescer.observeAutomatic(target)
                     }
                 }
             }
+        }
+
+        private fun clearResizeTrackingOnEdt() {
+            resizeCoalescer.cancelPending()
+            resizeCoalescer.cancelRetry()
+            altResizeStaleHold = false
+            lastInstalledFrameResizeSequence = 0L
+            installedFrameBinding = null
+        }
+
+        /**
+         * Paints the cached frame directly while its grid still matches the previous size
+         * (clipped by the component bounds, bottom-anchored when the height shrank). No
+         * bitmap snapshot is involved, so the cropped frame stays crisp like a native editor.
+         */
+        private fun hyperlinkPresentationContextFor(cache: TerminalRenderCache): RetainableHyperlinkPresentationContext =
+            RetainableHyperlinkPresentationContext(
+                defaultPresentation = settings.defaultHyperlinkPresentation,
+                osc8Presentation = settings.resolvedOsc8HyperlinkPresentation,
+                presentations = hyperlinkDiscoveryController.hyperlinkPresentationsFor(cache),
+                hyperlinkIds = hyperlinkDiscoveryController.hyperlinkIdsFor(cache),
+                followedHyperlinkId = hyperlinkDiscoveryController.followedHyperlinkId,
+                hover = hyperlinkController.hover,
+            )
+
+        internal fun hyperlinkPresentationContextForTest(
+            cache: TerminalRenderCache = renderCache,
+        ): RetainableHyperlinkPresentationContext = hyperlinkPresentationContextFor(cache)
+
+        internal fun hasRetainableVisibleContentForTest(
+            cache: TerminalRenderCache = renderCache,
+        ): Boolean = cache.hasRetainableVisibleContent(hyperlinkPresentationContextFor(cache))
+
+        private fun paintStaleResizeFrame(graphics: Graphics) {
+            val hyperlinkContext = hyperlinkPresentationContextFor(renderCache)
+            val g = graphics.create() as Graphics2D
+            try {
+                val gridHeight = renderCache.rows * metrics.cellHeight
+                val paintHeight = maxOf(height, gridHeight)
+                val dy = (height - paintHeight).toDouble()
+                if (dy != 0.0) {
+                    // Keep the bottom of the cached frame (input area) visible when shrinking.
+                    // The component's own device clip still bounds the visible output.
+                    g.translate(0.0, dy)
+                }
+                painter.paint(
+                    g = g,
+                    cache = renderCache,
+                    settings = settings,
+                    metrics = metrics,
+                    width = width,
+                    height = paintHeight,
+                    terminalFocused = terminalFocused,
+                    cursorBlinkVisible = cursorBlinkVisible,
+                    textBlinkVisible = cursorBlinkVisible,
+                    visualGeometry = null,
+                    selection = null,
+                    searchHighlights = null,
+                    shellIntegrationDecorations = null,
+                    hoveredPromptMarkerRow = -1,
+                    hyperlinkIds = hyperlinkContext.hyperlinkIds ?: renderCache.hyperlinkIds,
+                    hyperlinkHover = hyperlinkContext.hover,
+                    hyperlinkPresentations = hyperlinkContext.presentations,
+                    followedHyperlinkId = hyperlinkContext.followedHyperlinkId,
+                    inlineSuggestion = null,
+                    inlineForeground = null,
+                )
+            } finally {
+                g.dispose()
+            }
+        }
 
         private var ancestorWindow: Window? = null
 
@@ -1374,7 +1611,12 @@ public open class SwingTerminal
         @JvmOverloads
         public fun resizeSessionToVisibleGrid(onComplete: (Throwable?) -> Unit = mutationFailureHandler) {
             check(SwingUtilities.isEventDispatchThread()) { "Viewport geometry must be captured on the EDT" }
-            resizeSessionToVisibleGridOnEdt(force = true, onComplete = onComplete)
+            requestGeometryNowOnEdt(
+                force = true,
+                publishWhenUnchanged = true,
+                propagateRejection = true,
+                onComplete = onComplete,
+            )
         }
 
         /**
@@ -1646,6 +1888,7 @@ public open class SwingTerminal
                 updateMinimizedStateFromAncestor()
             }
             reconcileHyperlinksOnEdt()
+            if (session != null) reattachResizeStateOnEdt()
         }
 
         override fun removeNotify() {
@@ -1653,7 +1896,7 @@ public open class SwingTerminal
             cleanupSwingResources(
                 ::clearInlineShellSuggestion,
                 KetraTermImeSupport::resetComposing,
-                ::clearResizePreview,
+                ::onComponentHiddenOnEdt,
                 cursorTimer::stop,
                 visualBellController::stop,
                 viewportController::finishScroll,
@@ -1922,167 +2165,33 @@ public open class SwingTerminal
             suggestionKeymap = keymap
         }
 
-        private var resizePreviewImage: java.awt.Image? = null
-        private var resizePreviewExpiresAt = 0L
-        private var resizePreviewTimer: Timer? = null
-        private var resizeFadeImage: java.awt.Image? = null
-        private var resizeFadeStart = 0L
-        private var resizeFadeDuration = 0L
-        private var resizeFadeTimer: Timer? = null
-        private var resizeContentSettleTimer: Timer? = null
-
         override fun setBounds(
             x: Int,
             y: Int,
             width: Int,
             height: Int,
         ) {
-            if ((width != this.width || height != this.height) && this.width > 0 && this.height > 0) {
-                captureResizePreview()
-            }
             super.setBounds(x, y, width, height)
         }
 
-        /**
-         * Saves the last painted frame so a resize (splitting/closing tool windows) shows a
-         * stretched preview instead of a blank terminal while the TUI redraws at the new size.
-         */
-        private fun captureResizePreview() {
-            try {
-                if (disposed || !renderCache.hasFrame) return
-                val w = width
-                val h = height
-                if (w <= 0 || h <= 0) return
-                val image = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
-                val g = image.createGraphics()
-                try {
-                    paintTerminalContent(g)
-                } finally {
-                    g.dispose()
-                }
-                resizePreviewImage = image
-                val graceMs = 800L
-                resizePreviewExpiresAt = System.currentTimeMillis() + graceMs
-                resizePreviewTimer?.stop()
-                resizePreviewTimer =
-                    Timer(graceMs.toInt()) {
-                        resizePreviewImage = null
-                        resizePreviewExpiresAt = 0L
-                        repaint()
-                    }.also {
-                        it.isRepeats = false
-                        it.start()
-                    }
-            } catch (_: Throwable) {
-                // Preview is best-effort; live painting still works without it.
-            }
-        }
-
-        private fun clearResizePreview() {
-            resizePreviewTimer?.stop()
-            resizePreviewTimer = null
-            resizePreviewImage = null
-            resizePreviewExpiresAt = 0L
-            resizeContentSettleTimer?.stop()
-            resizeContentSettleTimer = null
-            clearResizeFade()
-        }
-
-        private fun clearResizeFade() {
-            resizeFadeTimer?.stop()
-            resizeFadeTimer = null
-            resizeFadeImage = null
-            resizeFadeStart = 0L
-            resizeFadeDuration = 0L
-        }
-
-        private fun drawResizePreview(graphics: Graphics, preview: java.awt.Image, alpha: Float) {
-            val g = graphics.create() as Graphics2D
-            try {
-                if (alpha < 1f) {
-                    g.composite = java.awt.AlphaComposite.getInstance(java.awt.AlphaComposite.SRC_OVER, alpha)
-                } else {
-                    // Match the terminal's own background so newly exposed area does not flash a
-                    // different dark shade while the TUI redraws at the larger size.
-                    g.color = Color(settings.palette.defaultBackground, true)
-                    g.fillRect(0, 0, width, height)
-                }
-                // Keep the input area (bottom) visible when the height shrinks.
-                val previewHeight = preview.getHeight(null).takeIf { it > 0 } ?: height
-                val y = if (height < previewHeight) height - previewHeight else 0
-                g.drawImage(preview, 0, y, null)
-            } finally {
-                g.dispose()
-            }
-        }
-
-        private fun beginResizeFade(preview: java.awt.Image) {
-            resizeFadeImage = preview
-            resizeFadeStart = System.currentTimeMillis()
-            resizeFadeDuration = 120L
-            resizeFadeTimer?.stop()
-            resizeFadeTimer =
-                Timer(16) { event ->
-                    repaint()
-                    if (System.currentTimeMillis() - resizeFadeStart >= resizeFadeDuration) {
-                        clearResizeFade()
-                        repaint()
-                        (event.source as? Timer)?.stop()
-                    }
-                }.also {
-                    it.isRepeats = true
-                    it.start()
-                }
-        }
-
-        private fun renderCacheHasContent(): Boolean {
+        private fun shouldPaintStaleAltResizeFrameOnEdt(): Boolean {
             val cache = renderCache
-            if (!cache.hasFrame) return false
-            val rows = cache.rows
-            val columns = cache.columns
-            if (rows <= 0 || columns <= 0) return false
-            for (row in 0 until rows) {
-                val offset = cache.rowOffset(row)
-                for (column in 0 until columns) {
-                    if (cache.flags[offset + column] and TerminalRenderCellFlags.EMPTY == 0) return true
-                }
-            }
-            return false
+            if (!cache.hasFrame || cache.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
+            if (!cache.hasRetainableVisibleContent(hyperlinkPresentationContextFor(cache))) return false
+            if (altResizeStaleHold) return true
+            val target = computeVisibleResizeTargetOnEdt() ?: return false
+            val frameColumns = if (cache.terminalColumns > 0) cache.terminalColumns else cache.columns
+            val frameRows = if (cache.terminalRows > 0) cache.terminalRows else cache.rows
+            return frameColumns != target.columns || frameRows != target.rows
         }
 
         override fun paintComponent(graphics: Graphics) {
             super.paintComponent(graphics)
-            val preview = resizePreviewImage
-            if (preview != null) {
-                if (System.currentTimeMillis() < resizePreviewExpiresAt) {
-                    // Draw the previous frame unscaled (clipped by the new bounds) so the
-                    // brief pre-redraw window is a crop instead of a stretched screenshot.
-                    drawResizePreview(graphics, preview, 1f)
-                    return
-                }
-                resizePreviewImage = null
-                resizePreviewExpiresAt = 0L
-                resizePreviewTimer?.stop()
-                resizePreviewTimer = null
-                resizeContentSettleTimer?.stop()
-                resizeContentSettleTimer = null
-                if (renderCacheHasContent()) {
-                    // Fallback after the preview deadline: still ease into the live frame
-                    // instead of snapping when content is already available.
-                    beginResizeFade(preview)
-                }
+            if (shouldPaintStaleAltResizeFrameOnEdt()) {
+                paintStaleResizeFrame(graphics)
+                return
             }
             paintTerminalContent(graphics)
-            val fade = resizeFadeImage
-            if (fade != null) {
-                val elapsed = System.currentTimeMillis() - resizeFadeStart
-                if (elapsed >= resizeFadeDuration || resizeFadeDuration <= 0L) {
-                    clearResizeFade()
-                } else {
-                    val alpha = (1f - elapsed.toFloat() / resizeFadeDuration).coerceIn(0f, 1f)
-                    drawResizePreview(graphics, fade, alpha)
-                }
-            }
         }
 
         private fun paintTerminalContent(graphics: Graphics) {
@@ -2230,6 +2339,20 @@ public open class SwingTerminal
                     inputController.resetInput()
                     glyphRendererBinding?.close()
                     this.session = session
+                    resizeCoalescer.bind(binding)
+                    initialBindState = InitialBindState.AWAITING_POSITIVE_SIZE
+                    initialBindBinding = binding
+                    initialBindTarget = null
+                    initialBindCallback = initialized
+                    initialBindCallbackDelivered = false
+                    initialBindToken = null
+                    geometryNeedsRecoveryRetry = false
+                    rejectionWaitingForOutstanding = false
+                    automaticRetryDeadlineReady = false
+                    automaticRetryDeadlineTarget = null
+                    altResizeStaleHold = false
+                    lastInstalledFrameResizeSequence = 0L
+                    installedFrameBinding = null
                     glyphRendererBinding = session.attachGlyphRenderer()
                     sessionSettings = SessionSettingsState()
                     chrome.promptDecorationsAvailable = session.promptMarkersExpected || session.shellIntegrationState.recordCount() > 0
@@ -2258,7 +2381,7 @@ public open class SwingTerminal
                     renderFrameController.reset()
                     clearPointerHover()
                     hyperlinkDiscoveryController.reset()
-                    resizeSessionToVisibleGridOnEdt(initialBinding = true, onComplete = initialized)
+                    advanceInitialBindingOnEdt()
                     if (!binding.get()) return@initialize
                     bindingJob =
                         componentScope.launch {
@@ -2364,6 +2487,18 @@ public open class SwingTerminal
                         chrome.promptDecorationsAvailable = true
                         retainedViewport = null
                         resetRenderCaches()
+                        resizeCoalescer.unbind()
+                        initialBindState = InitialBindState.NONE
+                        initialBindBinding = null
+                        initialBindTarget = null
+                        initialBindCallback = null
+                        initialBindCallbackDelivered = false
+                        initialBindToken = null
+                        geometryNeedsRecoveryRetry = false
+                        rejectionWaitingForOutstanding = false
+                        automaticRetryDeadlineReady = false
+                        automaticRetryDeadlineTarget = null
+                        geometryEvaluationRequested = false
                     },
                     ::resetScrollbackState,
                     selectionController::resetBinding,
@@ -2381,6 +2516,7 @@ public open class SwingTerminal
                     },
                     { clearPointerHover() },
                     hyperlinkDiscoveryController::reset,
+                    ::clearResizeTrackingOnEdt,
                     { publishViewportState(0) },
                     ::repaint,
                     isCurrent = { bindingIdentity === unbound },
@@ -2395,6 +2531,8 @@ public open class SwingTerminal
                 ::unbindOnEdt,
                 KetraTermImeSupport::resetComposing,
                 ::detachAncestorWindow,
+                { resizeCoalescer.dispose() },
+                ::clearResizeTrackingOnEdt,
                 cursorTimer::stop,
                 visualBellController::stop,
                 viewportController::finishScroll,
@@ -2474,7 +2612,14 @@ public open class SwingTerminal
                 session?.let { boundSession ->
                     submit { applySettingsToSession(boundSession, settings, it) }
                     checkCurrent()
-                    submit { resizeSessionToVisibleGridOnEdt(publishWhenUnchanged = false, onComplete = it) }
+                    submit {
+                        requestGeometryNowOnEdt(
+                            force = false,
+                            publishWhenUnchanged = false,
+                            propagateRejection = true,
+                            onComplete = it,
+                        )
+                    }
                 }
                 checkCurrent()
             } catch (failure: Throwable) {
@@ -4568,12 +4713,80 @@ public open class SwingTerminal
             )
         }
 
-        private fun resizeSessionToVisibleGridOnEdt(
-            publishWhenUnchanged: Boolean = true,
-            force: Boolean = false,
-            initialBinding: Boolean = false,
-            onComplete: (Throwable?) -> Unit = mutationFailureHandler,
-        ): Boolean {
+        private data class SessionGrid(
+            val columns: Int,
+            val rows: Int,
+            val metadataAvailable: Boolean,
+        )
+
+        private fun computeVisibleResizeTargetOnEdt(): ViewportResizeTarget? {
+            if (disposed) return null
+            val bound = session ?: return null
+            val binding = bindingIdentity
+            if (!binding.get()) return null
+            if (!isVisible) return null
+            if (width <= 0 || height <= 0) return null
+            val grid =
+                viewportController.visibleGridSizeOnEdt(
+                    settings,
+                    metrics,
+                    width,
+                    height,
+                    renderCache.activeBuffer,
+                )
+            val pixelWidth = gridPixelExtent(grid.width, metrics.cellWidth, 0)
+            val pixelHeight = gridPixelExtent(grid.height, metrics.cellHeight, 0)
+            return ViewportResizeTarget(
+                binding = binding,
+                settingsRevision = settingsReloadRevision,
+                columns = grid.width,
+                rows = grid.height,
+                pixelWidth = pixelWidth,
+                pixelHeight = pixelHeight,
+            )
+        }
+
+        private fun readActualSessionGridOnEdt(bound: TerminalSession): SessionGrid? {
+            var columns = 0
+            var rows = 0
+            var metadataAvailable = false
+            var read = false
+            try {
+                bound.readRenderFrame { frame ->
+                    columns = frame.terminalColumns
+                    rows = frame.terminalRows
+                    metadataAvailable = frame.bufferPhase != 0L
+                    read = true
+                }
+            } catch (_: Exception) {
+                return null
+            }
+            if (!read) return null
+            return SessionGrid(columns, rows, metadataAvailable)
+        }
+
+        private sealed interface GeometryPreparation {
+            data class Prepared(
+                val boundSession: TerminalSession,
+                val binding: AtomicBoolean,
+                val settingsRevision: Long,
+                val target: ViewportResizeTarget,
+                val columns: Int,
+                val rows: Int,
+                val pixelWidth: Int,
+                val pixelHeight: Int,
+                val oldOffset: Int,
+                val anchorLineId: Long,
+            ) : GeometryPreparation
+
+            data class NotRequested(val failure: Throwable?) : GeometryPreparation
+        }
+
+        private fun prepareGeometryRequestOnEdt(
+            publishWhenUnchanged: Boolean,
+            force: Boolean,
+            initialBinding: Boolean,
+        ): GeometryPreparation {
             val visibleGridSize =
                 viewportController.visibleGridSizeOnEdt(
                     settings,
@@ -4585,33 +4798,42 @@ public open class SwingTerminal
             val boundSession = session
             val binding = bindingIdentity
             val settingsRevision = settingsReloadRevision
-            if (boundSession == null || width <= 0 || height <= 0) {
+            if (boundSession == null || width <= 0 || height <= 0 || !isVisible) {
                 if (publishWhenUnchanged) publishViewportState(renderCache.historySize)
-                onComplete(if (boundSession == null || force) CancellationException("No visible terminal grid is bound") else null)
-                return false
+                return GeometryPreparation.NotRequested(
+                    if (boundSession == null || force) {
+                        CancellationException("No visible terminal grid is bound")
+                    } else {
+                        null
+                    },
+                )
             }
-
             val columns = visibleGridSize.width
             val rows = visibleGridSize.height
             val pixelWidth = gridPixelExtent(columns, metrics.cellWidth, 0)
             val pixelHeight = gridPixelExtent(rows, metrics.cellHeight, 0)
             val gridChanged = columns != lastResizedColumns || rows != lastResizedRows
             if (!force &&
-                pendingGeometryRequests == 0 &&
                 !gridChanged &&
                 pixelWidth == lastResizedPixelWidth &&
                 pixelHeight == lastResizedPixelHeight
             ) {
-                if (publishWhenUnchanged) publishViewportState(renderCache.historySize)
-                onComplete(null)
-                return false
+                // A failed resize may leave the core grid different from the requested
+                // lastResized metadata even when the bounds target is unchanged.
+                val actual = readActualSessionGridOnEdt(boundSession)
+                val actualDiffers =
+                    actual != null &&
+                        actual.metadataAvailable &&
+                        (actual.columns != columns || actual.rows != rows)
+                if (!actualDiffers) {
+                    if (publishWhenUnchanged) publishViewportState(renderCache.historySize)
+                    return GeometryPreparation.NotRequested(null)
+                }
             }
-
             viewportController.finishScroll()
             publishViewportState(renderCache.historySize)
             if (session !== boundSession || bindingIdentity !== binding || !binding.get() || settingsRevision != settingsReloadRevision) {
-                onComplete(CancellationException("Terminal viewport request superseded"))
-                return false
+                return GeometryPreparation.NotRequested(CancellationException("Terminal viewport request superseded"))
             }
             // Animation is finished above, so resize anchoring is always row-exact.
             val oldOffset = viewportController.requestedOffset
@@ -4624,7 +4846,6 @@ public open class SwingTerminal
                 } else {
                     0L
                 }
-
             synchronized(resizePublicationLock) {
                 if (resizeAnchorBinding !== binding || pendingGeometryRequests == 0 && !isResizePublicationPending()) {
                     resizeAnchorBinding = binding
@@ -4633,129 +4854,868 @@ public open class SwingTerminal
                     resizeAnchorRevision = viewportInteractionRevision
                 }
             }
-            var anchoring = false
-            var completionTransferred = false
-            pendingGeometryRequests++
-            try {
-                sessionMutations.submit(
-                    boundSession,
-                    binding::get,
-                    geometry = !initialBinding,
-                    apply = {
-                        var requestedOffset = oldOffset
-                        var requestedAnchorLineId = anchorLineId
-                        var requestedRevision = 0L
-                        synchronized(resizePublicationLock) {
-                            if (resizeAnchorBinding === binding) {
-                                requestedOffset = resizeAnchorOffset
-                                requestedAnchorLineId = resizeAnchorLineId
-                                requestedRevision = resizeAnchorRevision
-                            }
-                        }
-                        val pixelsUpdated = !initialBinding && boundSession.tryUpdateViewportPixels(columns, rows, pixelWidth, pixelHeight)
-                        synchronized(resizePublicationLock) {
-                            anchoring = !pixelsUpdated || resizeResultPending
-                            if (anchoring) resizeResultPending = true
-                        }
-                        val resizedGrid = !pixelsUpdated
-                        val resizedViewport =
-                            if (!anchoring) {
-                                null
-                            } else {
-                                val currentOffset = resolveResizeOffset(boundSession, requestedOffset, requestedAnchorLineId)
-                                if (pixelsUpdated) {
-                                    var anchor: TerminalViewportResizeResult? = null
-                                    boundSession.readRenderFrame(currentOffset) { frame ->
-                                        anchor =
-                                            TerminalViewportResizeResult(frame.scrollbackOffset, frame.historySize, frame.discardedCount)
-                                    }
-                                    anchor
-                                } else {
-                                    boundSession.tryResizeViewport(columns, rows, currentOffset, pixelWidth, pixelHeight)
-                                }
-                            }
-                        if (anchoring && resizedViewport == null) {
-                            throw CancellationException("Terminal session closed before resize")
-                        }
-                        val install: () -> Unit = install@{
-                            lastResizedColumns = columns
-                            lastResizedRows = rows
-                            lastResizedPixelWidth = pixelWidth
-                            lastResizedPixelHeight = pixelHeight
-                            if (resizedViewport != null) {
-                                if (resizedGrid) selectionController.clearSelection(notify = false)
-                                if (requestedRevision == viewportInteractionRevision) {
-                                    viewportController.anchorAfterResize(
-                                        resizedViewport.scrollbackOffset,
-                                        resizedViewport.historySize,
-                                        resizedViewport.discardedCount,
-                                        anchorLineId = requestedAnchorLineId,
-                                    )
-                                }
-                                if (resizedGrid) selectionController.publishChange()
-                            }
-                            if (publishWhenUnchanged) publishViewportState(renderCache.historySize)
-                            if (resizedViewport != null && requestedRevision != viewportInteractionRevision) {
-                                if (!binding.get() || session !== boundSession || width <= 0 || height <= 0) {
-                                    throw CancellationException("Terminal binding changed before resize anchoring")
-                                }
-                                // Transfer completion only after notifications succeed and the retry is accepted.
-                                resizeSessionToVisibleGridOnEdt(force = true, onComplete = onComplete)
-                                completionTransferred = true
-                                return@install
-                            }
-                            requestRenderFromSession(boundSession)
-                        }
-                        install
-                    },
-                    complete = complete@{ failure ->
-                        pendingGeometryRequests--
-                        if (completionTransferred) return@complete
-                        var completionFailure = failure
-                        try {
-                            val abandonedAnchor =
-                                pendingGeometryRequests == 0 &&
-                                    failure != null &&
-                                    synchronized(resizePublicationLock) { resizeResultPending }
-                            if (abandonedAnchor || anchoring) {
-                                synchronized(resizePublicationLock) { resizeResultPending = false }
-                                // A rebind may have deferred its own first frame while this result was pending.
-                                if (!disposed) {
-                                    session?.let { currentSession ->
-                                        resizePublicationSession = currentSession
-                                        resizePublicationGeneration = currentSession.renderGeneration.value
-                                        requestRenderFromSession(currentSession)
-                                    }
-                                }
-                            }
-                            if (force && completionFailure == null) {
-                                // Admission protects the resize itself, not readiness of a
-                                // host awaiting the latest viewport. Later geometry may be
-                                // queued, or changed bounds may not have emitted their event yet.
-                                val currentGrid = visibleGridSize()
-                                if (pendingGeometryRequests != 0 ||
-                                    width <= 0 ||
-                                    height <= 0 ||
-                                    currentGrid.width != columns ||
-                                    currentGrid.height != rows ||
-                                    gridPixelExtent(columns, metrics.cellWidth, 0) != pixelWidth ||
-                                    gridPixelExtent(rows, metrics.cellHeight, 0) != pixelHeight
-                                ) {
-                                    completionFailure = CancellationException("Viewport geometry changed before completion")
-                                }
-                            }
-                        } catch (next: Exception) {
-                            completionFailure = preserveSwingFailure(completionFailure, next)
-                        }
-                        onComplete(completionFailure)
-                    },
+            val target =
+                ViewportResizeTarget(
+                    binding = binding,
+                    settingsRevision = settingsRevision,
+                    columns = columns,
+                    rows = rows,
+                    pixelWidth = pixelWidth,
+                    pixelHeight = pixelHeight,
                 )
-            } catch (failure: Exception) {
-                pendingGeometryRequests--
-                throw failure
-            }
-            return true
+            return GeometryPreparation.Prepared(
+                boundSession = boundSession,
+                binding = binding,
+                settingsRevision = settingsRevision,
+                target = target,
+                columns = columns,
+                rows = rows,
+                pixelWidth = pixelWidth,
+                pixelHeight = pixelHeight,
+                oldOffset = oldOffset,
+                anchorLineId = anchorLineId,
+            )
         }
+
+        private sealed interface GeometryStartOutcome {
+            data class Accepted(val token: ViewportResizeToken) : GeometryStartOutcome
+
+            data class CompletedWithoutRequest(val failure: Throwable?) : GeometryStartOutcome
+
+            data class Rejected(val failure: Exception) : GeometryStartOutcome
+        }
+
+        private sealed interface RawSubmitOutcome {
+            data object Accepted : RawSubmitOutcome
+
+            data class Rejected(val failure: Exception) : RawSubmitOutcome
+        }
+
+        private inner class GeometryAttempt(
+            val token: ViewportResizeToken,
+            val prepared: GeometryPreparation.Prepared,
+            val force: Boolean,
+            val publishWhenUnchanged: Boolean,
+            val initialBinding: Boolean,
+            val continuation: Boolean,
+        ) {
+            val boundSession: TerminalSession get() = prepared.boundSession
+            val binding: AtomicBoolean get() = prepared.binding
+            val settingsRevision: Long get() = prepared.settingsRevision
+            val target: ViewportResizeTarget get() = prepared.target
+            val columns: Int get() = prepared.columns
+            val rows: Int get() = prepared.rows
+            val pixelWidth: Int get() = prepared.pixelWidth
+            val pixelHeight: Int get() = prepared.pixelHeight
+
+            @Volatile var anchoring: Boolean = false
+            @Volatile var submitReturned: Boolean = false
+            @Volatile var accepted: Boolean = false
+            @Volatile var completionReceived: Boolean = false
+            @Volatile var completionProcessed: Boolean = false
+            @Volatile var completionFailure: Throwable? = null
+            @Volatile var continuationAttempted: Boolean = false
+            @Volatile var continuationTransferred: Boolean = false
+            @Volatile var continuationFailure: Throwable? = null
+            @Volatile var continuationFailureKnown: Boolean = false
+            @Volatile var installExecuted: Boolean = false
+            @Volatile var installSucceeded: Boolean = false
+
+            fun buildApply(): () -> (() -> Unit)? {
+                val oldOffset = prepared.oldOffset
+                val anchorLineId = prepared.anchorLineId
+                return {
+                    var requestedOffset = oldOffset
+                    var requestedAnchorLineId = anchorLineId
+                    var requestedRevision = 0L
+                    synchronized(resizePublicationLock) {
+                        if (resizeAnchorBinding === binding) {
+                            requestedOffset = resizeAnchorOffset
+                            requestedAnchorLineId = resizeAnchorLineId
+                            requestedRevision = resizeAnchorRevision
+                        }
+                    }
+                    val pixelsUpdated = !initialBinding && boundSession.tryUpdateViewportPixels(columns, rows, pixelWidth, pixelHeight)
+                    synchronized(resizePublicationLock) {
+                        anchoring = !pixelsUpdated || resizeResultPending
+                        if (anchoring) resizeResultPending = true
+                    }
+                    val resizedGrid = !pixelsUpdated
+                    val resizedViewport =
+                        if (!anchoring) {
+                            null
+                        } else {
+                            val currentOffset = resolveResizeOffset(boundSession, requestedOffset, requestedAnchorLineId)
+                            if (pixelsUpdated) {
+                                var anchor: TerminalViewportResizeResult? = null
+                                boundSession.readRenderFrame(currentOffset) { frame ->
+                                    anchor =
+                                        TerminalViewportResizeResult(frame.scrollbackOffset, frame.historySize, frame.discardedCount)
+                                }
+                                anchor
+                            } else {
+                                boundSession.tryResizeViewport(columns, rows, currentOffset, pixelWidth, pixelHeight)
+                            }
+                        }
+                    if (anchoring && resizedViewport == null) {
+                        throw CancellationException("Terminal session closed before resize")
+                    }
+                    val install: () -> Unit = install@{
+                        installExecuted = true
+                        if (resizedViewport != null) {
+                            if (resizedGrid) selectionController.clearSelection(notify = false)
+                            if (requestedRevision == viewportInteractionRevision) {
+                                viewportController.anchorAfterResize(
+                                    resizedViewport.scrollbackOffset,
+                                    resizedViewport.historySize,
+                                    resizedViewport.discardedCount,
+                                    anchorLineId = requestedAnchorLineId,
+                                )
+                            }
+                            if (resizedGrid) selectionController.publishChange()
+                        }
+                        if (publishWhenUnchanged) publishViewportState(renderCache.historySize)
+                        if (resizedViewport != null && requestedRevision != viewportInteractionRevision) {
+                            if (!binding.get() || session !== boundSession || width <= 0 || height <= 0) {
+                                throw CancellationException("Terminal binding changed before resize anchoring")
+                            }
+                            // Internal anchor retry continues only this token and never goes through the immediate route.
+                            attemptAnchorContinuationOnEdt(this)
+                            return@install
+                        }
+                        lastResizedColumns = columns
+                        lastResizedRows = rows
+                        lastResizedPixelWidth = pixelWidth
+                        lastResizedPixelHeight = pixelHeight
+                        requestRenderFromSession(boundSession)
+                        installSucceeded = true
+                    }
+                    install
+                }
+            }
+        }
+
+        private fun beginGeometryStack() {
+            geometryStackDepth++
+        }
+
+        private fun endGeometryStack() {
+            geometryStackDepth--
+            if (geometryStackDepth == 0 && !geometryEvaluationDriving && geometryEvaluationRequested) {
+                driveGeometryEvaluationOnEdt()
+            }
+        }
+
+        private fun requestGeometryReevaluationOnEdt() {
+            geometryEvaluationRequested = true
+            if (geometryStackDepth == 0 && !geometryEvaluationDriving) {
+                driveGeometryEvaluationOnEdt()
+            }
+        }
+
+        private fun driveGeometryEvaluationOnEdt() {
+            if (geometryEvaluationDriving) return
+            geometryEvaluationDriving = true
+            try {
+                var iterations = 0
+                while (geometryEvaluationRequested && geometryStackDepth == 0 && !disposed && iterations++ < 64) {
+                    geometryEvaluationRequested = false
+                    evaluateGeometryOnEdt()
+                }
+            } finally {
+                geometryEvaluationDriving = false
+            }
+        }
+
+        private fun submitAttemptRaw(
+            attempt: GeometryAttempt,
+            registerToken: Boolean,
+        ): RawSubmitOutcome {
+            var outcome: RawSubmitOutcome = RawSubmitOutcome.Accepted
+            beginGeometryStack()
+            try {
+                pendingGeometryRequests++
+                try {
+                    sessionMutations.submit(
+                        attempt.boundSession,
+                        attempt.binding::get,
+                        geometry = !attempt.initialBinding,
+                        apply = attempt.buildApply(),
+                        complete = { failure -> onAttemptComplete(attempt, failure) },
+                    )
+                    if (registerToken) resizeCoalescer.registerAccepted(attempt.token)
+                    attempt.accepted = true
+                    attempt.submitReturned = true
+                    if (attempt.completionReceived && !attempt.completionProcessed && !attempt.token.settled) {
+                        processAttemptCompletionOnEdt(attempt)
+                    }
+                } catch (failure: Exception) {
+                    attempt.submitReturned = true
+                    attempt.accepted = false
+                    pendingGeometryRequests--
+                    outcome = RawSubmitOutcome.Rejected(failure)
+                }
+            } finally {
+                endGeometryStack()
+            }
+            return outcome
+        }
+
+        private fun onAttemptComplete(
+            attempt: GeometryAttempt,
+            failure: Throwable?,
+        ) {
+            attempt.completionReceived = true
+            attempt.completionFailure = failure
+            pendingGeometryRequests--
+            // Completion before submit returned is recorded and settled only after acceptance is explicit.
+            if (!attempt.submitReturned) return
+            processAttemptCompletionOnEdt(attempt)
+        }
+
+        private fun processAttemptCompletionOnEdt(attempt: GeometryAttempt) {
+            if (attempt.completionProcessed) return
+            attempt.completionProcessed = true
+            if (!attempt.accepted) return
+            val token = attempt.token
+            if (token.settled) return
+            if (token.attemptChainOwner !== attempt) return
+            var effectiveFailure = attempt.completionFailure
+            if (attempt.continuationAttempted && !attempt.continuationTransferred && attempt.continuationFailureKnown) {
+                effectiveFailure = attempt.continuationFailure
+            }
+            try {
+                val abandonedAnchor =
+                    pendingGeometryRequests == 0 &&
+                        effectiveFailure != null &&
+                        synchronized(resizePublicationLock) { resizeResultPending }
+                if (abandonedAnchor || attempt.anchoring) {
+                    synchronized(resizePublicationLock) { resizeResultPending = false }
+                    // A rebind may have deferred its own first frame while this result was pending.
+                    if (!disposed) {
+                        session?.let { currentSession ->
+                            resizePublicationSession = currentSession
+                            resizePublicationGeneration = currentSession.renderGeneration.value
+                            requestRenderFromSession(currentSession)
+                        }
+                    }
+                }
+                if (attempt.force && effectiveFailure == null) {
+                    // Admission protects the resize itself, not readiness of a
+                    // host awaiting the latest viewport. Later geometry may be
+                    // queued, or changed bounds may not have emitted their event yet.
+                    val currentGrid = visibleGridSize()
+                    if (pendingGeometryRequests != 0 ||
+                        width <= 0 ||
+                        height <= 0 ||
+                        currentGrid.width != attempt.columns ||
+                        currentGrid.height != attempt.rows ||
+                        gridPixelExtent(attempt.columns, metrics.cellWidth, 0) != attempt.pixelWidth ||
+                        gridPixelExtent(attempt.rows, metrics.cellHeight, 0) != attempt.pixelHeight
+                    ) {
+                        effectiveFailure = CancellationException("Viewport geometry changed before completion")
+                    }
+                }
+            } catch (next: Exception) {
+                effectiveFailure = preserveSwingFailure(effectiveFailure, next)
+            }
+            val installFinalSuccess =
+                attempt.installSucceeded &&
+                    attempt.completionFailure == null &&
+                    !attempt.continuationTransferred
+            settleLogicalTokenOnEdt(token, attempt, effectiveFailure, installFinalSuccess)
+        }
+
+        private fun settleLogicalTokenOnEdt(
+            token: ViewportResizeToken,
+            attempt: GeometryAttempt?,
+            failure: Throwable?,
+            installFinalSuccess: Boolean,
+        ) {
+            if (token.settled) return
+            token.settled = true
+            token.attemptChainOwner = null
+            resizeCoalescer.settleToken(token)
+            if (installFinalSuccess && attempt != null) {
+                token.installSucceeded = true
+                geometryNeedsRecoveryRetry = false
+                resizeCoalescer.advanceLastInstalled(
+                    token = token,
+                    installedTarget = attempt.target,
+                    currentBindingIdentity = bindingIdentity,
+                    bindingActive = bindingIdentity.get() && session === attempt.boundSession,
+                    currentSettingsRevision = settingsReloadRevision,
+                )
+            } else if (failure != null) {
+                geometryNeedsRecoveryRetry = true
+            }
+            try {
+                token.onComplete(failure)
+            } finally {
+                requestGeometryReevaluationOnEdt()
+            }
+        }
+
+        private fun startLogicalGeometryRequestOnEdt(
+            kind: ViewportResizeRequestKind,
+            force: Boolean,
+            publishWhenUnchanged: Boolean,
+            initialBinding: Boolean,
+            onComplete: (Throwable?) -> Unit,
+        ): GeometryStartOutcome {
+            val preparation = prepareGeometryRequestOnEdt(publishWhenUnchanged, force, initialBinding)
+            return when (preparation) {
+                is GeometryPreparation.NotRequested -> GeometryStartOutcome.CompletedWithoutRequest(preparation.failure)
+                is GeometryPreparation.Prepared -> {
+                    val token =
+                        resizeCoalescer.createToken(
+                            kind = kind,
+                            binding = preparation.binding,
+                            settingsRevision = preparation.settingsRevision,
+                            target = preparation.target,
+                            onComplete = onComplete,
+                        )
+                    val attempt =
+                        GeometryAttempt(
+                            token = token,
+                            prepared = preparation,
+                            force = force,
+                            publishWhenUnchanged = publishWhenUnchanged,
+                            initialBinding = initialBinding,
+                            continuation = false,
+                        )
+                    token.attemptChainOwner = attempt
+                    token.latestTarget = preparation.target
+                    when (val raw = submitAttemptRaw(attempt, registerToken = true)) {
+                        RawSubmitOutcome.Accepted -> GeometryStartOutcome.Accepted(token)
+                        is RawSubmitOutcome.Rejected -> {
+                            token.settled = true
+                            token.attemptChainOwner = null
+                            GeometryStartOutcome.Rejected(raw.failure)
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun attemptAnchorContinuationOnEdt(parent: GeometryAttempt) {
+            parent.continuationAttempted = true
+            val preparation = prepareGeometryRequestOnEdt(publishWhenUnchanged = true, force = true, initialBinding = false)
+            when (preparation) {
+                is GeometryPreparation.NotRequested -> {
+                    parent.continuationFailure = preparation.failure
+                    parent.continuationFailureKnown = true
+                }
+                is GeometryPreparation.Prepared -> {
+                    val token = parent.token
+                    val child =
+                        GeometryAttempt(
+                            token = token,
+                            prepared = preparation,
+                            force = true,
+                            publishWhenUnchanged = true,
+                            initialBinding = false,
+                            continuation = true,
+                        )
+                    // The child owns final completion before submission so synchronous callbacks cannot be lost.
+                    token.attemptChainOwner = child
+                    token.latestTarget = preparation.target
+                    when (val raw = submitAttemptRaw(child, registerToken = false)) {
+                        RawSubmitOutcome.Accepted -> {
+                            parent.continuationTransferred = true
+                        }
+                        is RawSubmitOutcome.Rejected -> {
+                            token.attemptChainOwner = parent
+                            parent.continuationFailure = raw.failure
+                            parent.continuationFailureKnown = true
+                        }
+                    }
+                }
+            }
+        }
+
+        private fun requestGeometryNowOnEdt(
+            force: Boolean,
+            publishWhenUnchanged: Boolean,
+            propagateRejection: Boolean,
+            onComplete: (Throwable?) -> Unit,
+        ): Boolean {
+            beginGeometryStack()
+            var accepted = false
+            var syncOutcome = false
+            try {
+                val target = computeVisibleResizeTargetOnEdt()
+                if (target != null) {
+                    resizeCoalescer.beginExplicit(target)
+                    geometryNeedsRecoveryRetry = false
+                    rejectionWaitingForOutstanding = false
+                    automaticRetryDeadlineReady = false
+                    automaticRetryDeadlineTarget = null
+                } else {
+                    resizeCoalescer.clearForExplicitUnavailable()
+                    geometryNeedsRecoveryRetry = false
+                    rejectionWaitingForOutstanding = false
+                    automaticRetryDeadlineReady = false
+                    automaticRetryDeadlineTarget = null
+                }
+                when (
+                    val outcome =
+                        startLogicalGeometryRequestOnEdt(
+                            kind = ViewportResizeRequestKind.EXPLICIT,
+                            force = force,
+                            publishWhenUnchanged = publishWhenUnchanged,
+                            initialBinding = false,
+                            onComplete = onComplete,
+                        )
+                ) {
+                    is GeometryStartOutcome.Accepted -> accepted = true
+                    is GeometryStartOutcome.CompletedWithoutRequest -> {
+                        syncOutcome = true
+                        if (outcome.failure != null && target != null) geometryNeedsRecoveryRetry = true
+                        onComplete(outcome.failure)
+                    }
+                    is GeometryStartOutcome.Rejected -> {
+                        syncOutcome = true
+                        if (target != null) {
+                            geometryNeedsRecoveryRetry = true
+                            rejectionWaitingForOutstanding = resizeCoalescer.hasOutstandingForCurrentBinding()
+                        }
+                        if (propagateRejection) throw outcome.failure
+                        onComplete(outcome.failure)
+                    }
+                }
+            } finally {
+                if (syncOutcome) geometryEvaluationRequested = true
+                endGeometryStack()
+            }
+            return accepted
+        }
+
+        private fun onViewportResizeDeadlineOnEdt(
+            kind: ViewportResizeDeadlineKind,
+            target: ViewportResizeTarget?,
+        ) {
+            if (disposed) return
+            when (kind) {
+                ViewportResizeDeadlineKind.AUTOMATIC -> {
+                    requestGeometryReevaluationOnEdt()
+                }
+                ViewportResizeDeadlineKind.RETRY -> {
+                    if (initialBindState == InitialBindState.PENDING ||
+                        initialBindState == InitialBindState.AWAITING_POSITIVE_SIZE
+                    ) {
+                        if (initialBindState == InitialBindState.AWAITING_POSITIVE_SIZE) {
+                            initialBindState = InitialBindState.PENDING
+                        }
+                        val observed = computeVisibleResizeTargetOnEdt() ?: return
+                        initialBindTarget = observed
+                        resizeCoalescer.observeInitial(observed)
+                        submitInitialLatestOnEdt()
+                    } else {
+                        if (target != null) {
+                            automaticRetryDeadlineReady = true
+                            automaticRetryDeadlineTarget = target
+                        }
+                        requestGeometryReevaluationOnEdt()
+                    }
+                }
+            }
+        }
+
+        private fun evaluateGeometryOnEdt() {
+            if (disposed) return
+            if (!resizeCoalescer.isActive) return
+            val binding = bindingIdentity
+            if (!binding.get() || resizeCoalescer.currentBinding !== binding) return
+            val bound = session ?: return
+            if (bound.state.value is TerminalSessionState.Closed) {
+                resizeCoalescer.cancelPending()
+                resizeCoalescer.cancelRetry()
+                resizeCoalescer.clearUnavailable()
+                geometryNeedsRecoveryRetry = false
+                rejectionWaitingForOutstanding = false
+                automaticRetryDeadlineReady = false
+                automaticRetryDeadlineTarget = null
+                return
+            }
+            if (initialBindState == InitialBindState.AWAITING_POSITIVE_SIZE ||
+                initialBindState == InitialBindState.PENDING
+            ) {
+                return
+            }
+            val observed = computeVisibleResizeTargetOnEdt()
+            if (observed == null) {
+                resizeCoalescer.observeAutomatic(null)
+                geometryNeedsRecoveryRetry = false
+                rejectionWaitingForOutstanding = false
+                automaticRetryDeadlineReady = false
+                automaticRetryDeadlineTarget = null
+                return
+            }
+            val desiredBefore = resizeCoalescer.desiredTarget()
+            if (desiredBefore != observed) {
+                resizeCoalescer.setDesired(observed)
+            }
+            val actual = readActualSessionGridOnEdt(bound)
+            val now = viewportResizeClock.nowMillis()
+            val pendingInfo = resizeCoalescer.pendingObservation
+            if (pendingInfo != null && pendingInfo.target != observed) {
+                resizeCoalescer.pendingUpdateTarget(observed, now)
+                return
+            }
+            val effectivePending = resizeCoalescer.pendingObservation
+            val pendingDue =
+                effectivePending != null &&
+                    (
+                        effectivePending.dueDispatched ||
+                            now >= effectivePending.dueAt(resizeCoalescer.quietMillis, resizeCoalescer.maxMillis)
+                    )
+            val latestOutstanding = resizeCoalescer.lastOutstandingForCurrentBinding()
+            val coveredByOutstanding = latestOutstanding != null && latestOutstanding.latestTarget == observed
+            val coveredByInstalled =
+                latestOutstanding == null &&
+                    resizeCoalescer.lastInstalledTarget() == observed &&
+                    actual != null &&
+                    (!actual.metadataAvailable || (actual.columns == observed.columns && actual.rows == observed.rows))
+            if (coveredByOutstanding || coveredByInstalled) {
+                if (effectivePending != null && effectivePending.target == observed) {
+                    resizeCoalescer.cancelPending()
+                }
+                resizeCoalescer.cancelRetry()
+                geometryNeedsRecoveryRetry = false
+                rejectionWaitingForOutstanding = false
+                automaticRetryDeadlineReady = false
+                automaticRetryDeadlineTarget = null
+                return
+            }
+            if (resizeCoalescer.hasAutomaticOutstandingForCurrentBinding()) {
+                if (effectivePending == null) resizeCoalescer.observeAutomatic(observed)
+                return
+            }
+            if (rejectionWaitingForOutstanding) {
+                if (resizeCoalescer.hasOutstandingForCurrentBinding()) {
+                    if (effectivePending == null) resizeCoalescer.observeAutomatic(observed)
+                    return
+                }
+                rejectionWaitingForOutstanding = false
+                if (effectivePending != null && !pendingDue) return
+            }
+            if (effectivePending != null) {
+                if (!pendingDue) return
+                resizeCoalescer.consumePending()
+                attemptAutomaticGeometryOnEdt(observed, bound)
+                return
+            }
+            if (automaticRetryDeadlineReady) {
+                automaticRetryDeadlineReady = false
+                val retryTarget = automaticRetryDeadlineTarget
+                automaticRetryDeadlineTarget = null
+                if (retryTarget == observed) {
+                    attemptAutomaticGeometryOnEdt(observed, bound)
+                    return
+                }
+            }
+            if (geometryNeedsRecoveryRetry) {
+                geometryNeedsRecoveryRetry = false
+                if (resizeCoalescer.allowAutomaticRetry(observed)) {
+                    resizeCoalescer.scheduleRetry(observed, resizeCoalescer.retryMillis)
+                }
+            }
+        }
+
+        private fun attemptAutomaticGeometryOnEdt(
+            observed: ViewportResizeTarget,
+            bound: TerminalSession,
+        ) {
+            if (disposed) return
+            beginGeometryStack()
+            try {
+                geometryNeedsRecoveryRetry = false
+                baselineRetryObservation(observed)
+                when (
+                    val outcome =
+                        startLogicalGeometryRequestOnEdt(
+                            kind = ViewportResizeRequestKind.AUTOMATIC,
+                            force = false,
+                            publishWhenUnchanged = true,
+                            initialBinding = false,
+                            onComplete = mutationFailureHandler,
+                        )
+                ) {
+                    is GeometryStartOutcome.Accepted -> {
+                        rejectionWaitingForOutstanding = false
+                    }
+                    is GeometryStartOutcome.CompletedWithoutRequest -> {
+                        val failure = outcome.failure
+                        if (failure != null) {
+                            mutationFailureHandler(failure)
+                            geometryNeedsRecoveryRetry = true
+                        }
+                        requestGeometryReevaluationOnEdt()
+                    }
+                    is GeometryStartOutcome.Rejected -> {
+                        val failure = outcome.failure
+                        mutationFailureHandler(failure)
+                        if (resizeCoalescer.hasOutstandingForCurrentBinding()) {
+                            rejectionWaitingForOutstanding = true
+                            geometryNeedsRecoveryRetry = false
+                        } else {
+                            rejectionWaitingForOutstanding = false
+                            geometryNeedsRecoveryRetry = true
+                        }
+                        requestGeometryReevaluationOnEdt()
+                    }
+                }
+            } finally {
+                endGeometryStack()
+            }
+        }
+
+        private fun baselineRetryObservation(observed: ViewportResizeTarget) {
+            // Retry allowance resets only when a new target (including explicit retry/rebind) starts.
+            if (resizeCoalescer.desiredTarget() != observed) {
+                resizeCoalescer.setDesired(observed)
+            }
+        }
+
+        private fun advanceInitialBindingOnEdt() {
+            if (disposed) {
+                deliverInitialBindCallbackOnEdt(CancellationException("Terminal view disposed"))
+                return
+            }
+            val bound = session
+            if (bound == null) {
+                initialBindState = InitialBindState.NONE
+                deliverInitialBindCallbackOnEdt(CancellationException("No visible terminal grid is bound"))
+                return
+            }
+            val target = computeVisibleResizeTargetOnEdt()
+            if (target == null) {
+                initialBindState = InitialBindState.AWAITING_POSITIVE_SIZE
+                initialBindTarget = null
+                if (width <= 0 || height <= 0) {
+                    publishViewportState(renderCache.historySize)
+                }
+                deliverInitialBindCallbackOnEdt(null)
+                return
+            }
+            initialBindState = InitialBindState.PENDING
+            initialBindTarget = target
+            resizeCoalescer.observeInitial(target)
+            submitInitialLatestOnEdt()
+        }
+
+        private fun deliverInitialBindCallbackOnEdt(failure: Throwable?) {
+            if (initialBindCallbackDelivered) return
+            initialBindCallbackDelivered = true
+            val callback = initialBindCallback
+            initialBindCallback = null
+            callback?.invoke(failure)
+        }
+
+        private fun submitInitialLatestOnEdt() {
+            if (disposed) return
+            if (initialBindState != InitialBindState.PENDING) return
+            val binding = bindingIdentity
+            if (!binding.get() || initialBindBinding !== binding) return
+            val bound = session ?: return
+            if (bound.state.value is TerminalSessionState.Closed) {
+                initialBindState = InitialBindState.ACKNOWLEDGED
+                initialBindTarget = null
+                initialBindToken = null
+                resizeCoalescer.cancelPending()
+                resizeCoalescer.cancelRetry()
+                deliverInitialBindCallbackOnEdt(CancellationException("Terminal session closed before resize"))
+                return
+            }
+            if (initialBindToken != null || resizeCoalescer.hasInitialOutstandingForCurrentBinding()) return
+            val target = computeVisibleResizeTargetOnEdt()
+            if (target == null) {
+                initialBindState = InitialBindState.AWAITING_POSITIVE_SIZE
+                initialBindTarget = null
+                return
+            }
+            initialBindTarget = target
+            resizeCoalescer.observeInitial(target)
+            val actual = readActualSessionGridOnEdt(bound)
+            if (actual != null &&
+                actual.metadataAvailable &&
+                actual.columns == target.columns &&
+                actual.rows == target.rows
+            ) {
+                acknowledgeInitialBindingOnEdt(target)
+                return
+            }
+            val propagateRejection = !initialBindCallbackDelivered
+            val tokenBinding = binding
+            val bindCallbackToDeliver = if (!initialBindCallbackDelivered) initialBindCallback else null
+            val holder = arrayOfNulls<ViewportResizeToken>(1)
+            val callback: (Throwable?) -> Unit = { failure ->
+                onInitialTokenSettledOnEdt(holder[0], failure, tokenBinding, bindCallbackToDeliver)
+            }
+            beginGeometryStack()
+            try {
+                val preparation = prepareGeometryRequestOnEdt(publishWhenUnchanged = true, force = false, initialBinding = true)
+                when (preparation) {
+                    is GeometryPreparation.NotRequested -> {
+                        val failure = preparation.failure
+                        if (!initialBindCallbackDelivered) deliverInitialBindCallbackOnEdt(failure)
+                        handleInitialAfterChainOnEdt(target, failure, installedConfirmed = false)
+                    }
+                    is GeometryPreparation.Prepared -> {
+                        val token =
+                            resizeCoalescer.createToken(
+                                kind = ViewportResizeRequestKind.INITIAL,
+                                binding = preparation.binding,
+                                settingsRevision = preparation.settingsRevision,
+                                target = preparation.target,
+                                onComplete = callback,
+                            )
+                        holder[0] = token
+                        initialBindToken = token
+                        val attempt =
+                            GeometryAttempt(
+                                token = token,
+                                prepared = preparation,
+                                force = false,
+                                publishWhenUnchanged = true,
+                                initialBinding = true,
+                                continuation = false,
+                            )
+                        token.attemptChainOwner = attempt
+                        token.latestTarget = preparation.target
+                        when (val raw = submitAttemptRaw(attempt, registerToken = true)) {
+                            RawSubmitOutcome.Accepted -> Unit
+                            is RawSubmitOutcome.Rejected -> {
+                                token.settled = true
+                                token.attemptChainOwner = null
+                                if (initialBindToken === token) initialBindToken = null
+                                if (propagateRejection) throw raw.failure
+                                mutationFailureHandler(raw.failure)
+                                handleInitialAfterChainOnEdt(preparation.target, raw.failure, installedConfirmed = false)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                endGeometryStack()
+            }
+        }
+
+        private fun onInitialTokenSettledOnEdt(
+            token: ViewportResizeToken?,
+            failure: Throwable?,
+            tokenBinding: Any,
+            bindCallback: ((Throwable?) -> Unit)?,
+        ) {
+            if (token != null && initialBindToken === token) initialBindToken = null
+            val currentBinding = bindingIdentity
+            val tokenIsCurrent =
+                currentBinding.get() &&
+                    tokenBinding === currentBinding &&
+                    initialBindBinding === currentBinding
+            if (tokenIsCurrent) {
+                if (!initialBindCallbackDelivered) {
+                    deliverInitialBindCallbackOnEdt(failure)
+                } else if (failure != null && failure !is CancellationException) {
+                    mutationFailureHandler(failure)
+                }
+            } else if (bindCallback != null) {
+                // The bind completion of a replaced/unbound binding still receives its own
+                // cancellation without touching the replacement binding's callback.
+                try {
+                    bindCallback(failure)
+                } catch (failureFromCallback: Throwable) {
+                    throw failureFromCallback
+                }
+            }
+            if (!tokenIsCurrent) return
+            handleInitialAfterChainOnEdt(
+                token?.latestTarget,
+                failure,
+                installedConfirmed = token?.installSucceeded == true && failure == null,
+            )
+        }
+
+        private fun handleInitialAfterChainOnEdt(
+            requestedTarget: ViewportResizeTarget?,
+            failure: Throwable?,
+            installedConfirmed: Boolean,
+        ) {
+            if (disposed) return
+            val binding = bindingIdentity
+            if (!binding.get() || initialBindBinding !== binding) return
+            if (initialBindState != InitialBindState.PENDING) return
+            val bound = session ?: return
+            if (bound.state.value is TerminalSessionState.Closed) {
+                initialBindState = InitialBindState.ACKNOWLEDGED
+                initialBindTarget = null
+                resizeCoalescer.cancelPending()
+                resizeCoalescer.cancelRetry()
+                if (!initialBindCallbackDelivered) {
+                    deliverInitialBindCallbackOnEdt(failure ?: CancellationException("Terminal session closed before resize"))
+                }
+                return
+            }
+            val targetNow = computeVisibleResizeTargetOnEdt()
+            if (targetNow == null) {
+                initialBindState = InitialBindState.AWAITING_POSITIVE_SIZE
+                initialBindTarget = null
+                resizeCoalescer.cancelRetry()
+                return
+            }
+            initialBindTarget = targetNow
+            resizeCoalescer.observeInitial(targetNow)
+            val actual = readActualSessionGridOnEdt(bound)
+            if (actual != null &&
+                actual.metadataAvailable &&
+                actual.columns == targetNow.columns &&
+                actual.rows == targetNow.rows
+            ) {
+                acknowledgeInitialBindingOnEdt(targetNow)
+                return
+            }
+            if (requestedTarget != targetNow) {
+                resizeCoalescer.cancelRetry()
+                submitInitialLatestOnEdt()
+                return
+            }
+            if (installedConfirmed && (actual == null || !actual.metadataAvailable)) {
+                acknowledgeInitialBindingOnEdt(targetNow)
+                return
+            }
+            if (resizeCoalescer.allowAutomaticRetry(targetNow)) {
+                resizeCoalescer.scheduleRetry(targetNow, resizeCoalescer.retryMillis)
+            } else {
+                resizeCoalescer.cancelRetry()
+            }
+        }
+
+        private fun acknowledgeInitialBindingOnEdt(target: ViewportResizeTarget) {
+            if (disposed) return
+            val binding = bindingIdentity
+            if (!binding.get() || initialBindBinding !== binding || session == null) return
+            val current = computeVisibleResizeTargetOnEdt()
+            if (current == null || current != target) return
+            initialBindState = InitialBindState.ACKNOWLEDGED
+            initialBindTarget = target
+            initialBindToken = null
+            resizeCoalescer.acknowledgeInstalled(target)
+            resizeCoalescer.cancelPending()
+            resizeCoalescer.cancelRetry()
+            resizeCoalescer.resetRetryAllowance()
+            lastResizedColumns = target.columns
+            lastResizedRows = target.rows
+            lastResizedPixelWidth = target.pixelWidth
+            lastResizedPixelHeight = target.pixelHeight
+            altResizeStaleHold = false
+            geometryNeedsRecoveryRetry = false
+            rejectionWaitingForOutstanding = false
+            if (!initialBindCallbackDelivered) {
+                deliverInitialBindCallbackOnEdt(null)
+            }
+        }
+
 
         // Earlier admitted resizes can reflow history after this request captured its viewport.
         private fun resolveResizeOffset(
@@ -4810,43 +5770,82 @@ public open class SwingTerminal
             stickyCommandHeader.reset()
             painter.clearImages()
             renderCache.reset()
+            liveCandidateRenderCache.reset()
             updateRegisteredGlyphs(renderCache.registeredGlyphs)
             terminalAccessibility?.invalidate()
+        }
+
+        private sealed interface CandidateFrameDecision {
+            data object Rejected : CandidateFrameDecision
+
+            data class Accepted(val acknowledgeInitialTarget: ViewportResizeTarget?) : CandidateFrameDecision
+        }
+
+        private fun evaluateCandidateFrameOnEdt(
+            candidate: TerminalRenderCache,
+            closed: Boolean,
+        ): CandidateFrameDecision {
+            if (!closed) {
+                if (shouldRejectStaleCandidateFrameOnEdt(candidate)) return CandidateFrameDecision.Rejected
+                val initialDecision = initialCandidateDecisionOnEdt(candidate)
+            if (initialDecision == 1) return CandidateFrameDecision.Rejected
+                if (shouldRejectAltResizeEmptyCandidateOnEdt(candidate)) {
+                    altResizeStaleHold = true
+                    return CandidateFrameDecision.Rejected
+                }
+                val sequence = candidate.resizeSequence
+                if (sequence > 0L) {
+                    lastInstalledFrameResizeSequence = maxOf(lastInstalledFrameResizeSequence, sequence)
+                }
+                installedFrameBinding = bindingIdentity
+                altResizeStaleHold = false
+                val acknowledgeTarget = if (initialDecision == 2) initialBindTarget else null
+                return CandidateFrameDecision.Accepted(acknowledgeTarget)
+            }
+            altResizeStaleHold = false
+            installedFrameBinding = bindingIdentity
+            return CandidateFrameDecision.Accepted(null)
+        }
+
+        private fun shouldRejectStaleCandidateFrameOnEdt(candidate: TerminalRenderCache): Boolean {
+            val sequence = candidate.resizeSequence
+            if (sequence <= 0L) return false
+            if (lastInstalledFrameResizeSequence > 0L && sequence < lastInstalledFrameResizeSequence) return true
+            return false
+        }
+
+        private fun initialCandidateDecisionOnEdt(candidate: TerminalRenderCache): Int {
+            // Returns 0=allow, 1=suppress (mismatched startup frame), 2=allow and acknowledge initial target.
+            if (initialBindState != InitialBindState.PENDING) return 0
+            val binding = bindingIdentity
+            if (!binding.get() || initialBindBinding !== binding) return 0
+            if (session?.state?.value is TerminalSessionState.Closed) return 0
+            val target = initialBindTarget ?: return 0
+            // Legacy frames without buffer phase provenance cannot expose reliable
+            // terminal grid metadata (terminalRows falls back to viewport rows); never suppress them.
+            if (candidate.bufferPhase == 0L) return 0
+            val candidateColumns = if (candidate.terminalColumns > 0) candidate.terminalColumns else candidate.columns
+            val candidateRows = if (candidate.terminalRows > 0) candidate.terminalRows else candidate.rows
+            return if (candidateColumns == target.columns && candidateRows == target.rows) 2 else 1
+        }
+
+        private fun shouldRejectAltResizeEmptyCandidateOnEdt(candidate: TerminalRenderCache): Boolean {
+            if (candidate.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
+            if (!candidate.resizeCleared) return false
+            if (candidate.hasRetainableVisibleContent(hyperlinkPresentationContextFor(candidate))) return false
+            val current = renderCache
+            if (!current.hasFrame || current.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
+            if (!current.hasRetainableVisibleContent(hyperlinkPresentationContextFor(current))) return false
+            if (current.bufferPhase == 0L || candidate.bufferPhase == 0L) return false
+            if (current.bufferPhase != candidate.bufferPhase) return false
+            if (installedFrameBinding !== bindingIdentity || !bindingIdentity.get()) return false
+            return true
         }
 
         private fun handlePublishedFrameOnEdt() =
             synchronized(resizePublicationLock) {
                 if (!isResizePublicationPending()) {
                     renderFrameController.handlePublishedFrame()
-                    // End the resize preview as soon as a redrawn frame with content arrives.
-                    val preview = resizePreviewImage
-                    if (preview != null) {
-                        if (renderCacheHasContent()) {
-                            // Debounce until the TUI redraw burst settles so the fade never starts
-                            // on a partial frame (which could flash for one frame).
-                            resizeContentSettleTimer?.stop()
-                            resizeContentSettleTimer =
-                                Timer(90) {
-                                    resizeContentSettleTimer = null
-                                    val current = resizePreviewImage
-                                    if (current != null && renderCacheHasContent()) {
-                                        resizePreviewTimer?.stop()
-                                        resizePreviewTimer = null
-                                        resizePreviewImage = null
-                                        resizePreviewExpiresAt = 0L
-                                        beginResizeFade(current)
-                                        repaint()
-                                    }
-                                }.also {
-                                    it.isRepeats = false
-                                    it.start()
-                                }
-                        } else {
-                            // A clear-screen frame arrived while redrawing: stay on the preview.
-                            resizeContentSettleTimer?.stop()
-                            resizeContentSettleTimer = null
-                        }
-                    }
                 }
             }
 
@@ -4868,7 +5867,10 @@ public open class SwingTerminal
             session: TerminalSession,
             live: Boolean = false,
         ) {
+            var acknowledgeInitialTarget: ViewportResizeTarget? = null
             synchronized(resizePublicationLock) {
+                if (session !== this.session) return
+                if (!bindingIdentity.get()) return
                 if (isResizePublicationPending()) return
                 val closed = session.state.value is TerminalSessionState.Closed
                 scrollbarOverlay.retainedOutput = closed
@@ -4878,12 +5880,15 @@ public open class SwingTerminal
                 ) {
                     retainedViewport = null
                     updatePromptDividers(session)
-                    renderCache.updateFrom(
+                    liveCandidateRenderCache.updateFrom(
                         session,
                         viewportController.requestedOffset,
                         requestedRenderRows(),
                         session.registeredGlyphs.value,
                     )
+                    if (!liveCandidateRenderCache.hasFrame) return
+                    evaluateCandidateFrameOnEdt(liveCandidateRenderCache, closed = true)
+                    renderCache.updateFrom(liveCandidateRenderCache)
                 } else if (closed) {
                     val hadRetainedViewport = retainedViewport != null
                     val viewport = retainedViewport ?: RetainedFrameViewport(session).also { retainedViewport = it }
@@ -4903,12 +5908,33 @@ public open class SwingTerminal
                         viewportController.anchorAfterResize(offset, renderCache.historySize, renderCache.discardedCount)
                         renderCache.updateFrom(viewport, offset, requestedRenderRows(), finalGlyphs)
                     }
+                    altResizeStaleHold = false
+                    installedFrameBinding = bindingIdentity
                 } else if (live) {
-                    renderCache.updateFrom(session, viewportController.requestedOffset, requestedRenderRows(), renderCache.registeredGlyphs)
+                    liveCandidateRenderCache.updateFrom(
+                        session,
+                        viewportController.requestedOffset,
+                        requestedRenderRows(),
+                        renderCache.registeredGlyphs,
+                    )
+                    if (!liveCandidateRenderCache.hasFrame) return
+                    val decision = evaluateCandidateFrameOnEdt(liveCandidateRenderCache, closed = false)
+                    if (decision !is CandidateFrameDecision.Accepted) return
+                    renderCache.updateFrom(liveCandidateRenderCache)
+                    acknowledgeInitialTarget = decision.acknowledgeInitialTarget
                 } else {
+                    var admitted = false
+                    var publishedAckTarget: ViewportResizeTarget? = null
                     session.readPublishedFrame { published ->
+                        if (!published.hasFrame) return@readPublishedFrame
+                        val decision = evaluateCandidateFrameOnEdt(published, closed = false)
+                        if (decision !is CandidateFrameDecision.Accepted) return@readPublishedFrame
+                        publishedAckTarget = decision.acknowledgeInitialTarget
                         renderCache.updateFrom(published)
+                        admitted = true
                     } ?: return
+                    if (!admitted) return
+                    acknowledgeInitialTarget = publishedAckTarget
                 }
                 updateRegisteredGlyphs(renderCache.registeredGlyphs)
                 painter.prepareFrame(renderCache)
@@ -4921,7 +5947,12 @@ public open class SwingTerminal
                 hyperlinkDiscoveryController.scheduleForFrame()
                 selectionController.publishChange()
             }
+            acknowledgeInitialTarget?.let { target ->
+                val current = computeVisibleResizeTargetOnEdt()
+                if (current == target) acknowledgeInitialBindingOnEdt(target)
+            }
         }
+
 
         private fun reconcileHyperlinksOnEdt() {
             if (disposed) return
@@ -4989,7 +6020,12 @@ public open class SwingTerminal
                     viewportController.finishScroll()
                     chrome.promptDecorationsAvailable = true
                     if (settings.promptDecoration != SwingPromptDecoration.NONE) {
-                        resizeSessionToVisibleGridOnEdt()
+                        requestGeometryNowOnEdt(
+                            force = false,
+                            publishWhenUnchanged = true,
+                            propagateRejection = true,
+                            onComplete = mutationFailureHandler,
+                        )
                         preferredSize = preferredGridSize(settings.columns, settings.rows)
                         revalidate()
                         clearPointerHover()

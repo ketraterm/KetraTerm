@@ -72,6 +72,10 @@ internal class GraphicsStore {
         transferGeneration++
     }
 
+    /** Number of currently retained placement records across both screens. */
+    val placementCount: Int
+        get() = count
+
     fun changed() {
         generation++
     }
@@ -293,7 +297,8 @@ internal class GraphicsStore {
         z: Long,
         cursorX: Int,
         cursorY: Int,
-    ) {
+    ): Boolean {
+        var anyPlacementRemoved = false
         val lower = selector.lowercaseChar()
         val selectedNumber = if (lower == 'n') find(screen, 0, number) else -1
         for (slot in images.indices) {
@@ -332,6 +337,7 @@ internal class GraphicsStore {
                     if (selected) {
                         removePlacement(i)
                         removed = true
+                        anyPlacementRemoved = true
                     }
                 }
                 i--
@@ -343,6 +349,7 @@ internal class GraphicsStore {
                 removeImage(slot)
             }
         }
+        return anyPlacementRemoved
     }
 
     private fun removePlacement(index: Int) {

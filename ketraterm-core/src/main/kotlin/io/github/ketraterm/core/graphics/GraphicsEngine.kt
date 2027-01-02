@@ -99,20 +99,26 @@ internal class GraphicsEngine(
         if (outcome == TerminalGraphicsResult.OK) {
             outcome = validate(command, action, length, decoded)
             if (outcome == TerminalGraphicsResult.OK) {
+                val placementsBefore = store.placementCount
                 when (action) {
-                    'd' ->
-                        store.delete(
-                            state.isAltScreenActive,
-                            command.valueOr('d', 'a'.code.toLong()).toInt().toChar(),
-                            id,
-                            number,
-                            command.valueOr('p', 0),
-                            command.valueOr('x', 0),
-                            command.valueOr('y', 0),
-                            command.valueOr('z', 0),
-                            state.cursor.col,
-                            state.cursor.row,
-                        )
+                    'd' -> {
+                        val removed =
+                            store.delete(
+                                state.isAltScreenActive,
+                                command.valueOr('d', 'a'.code.toLong()).toInt().toChar(),
+                                id,
+                                number,
+                                command.valueOr('p', 0),
+                                command.valueOr('x', 0),
+                                command.valueOr('y', 0),
+                                command.valueOr('z', 0),
+                                state.cursor.col,
+                                state.cursor.row,
+                            )
+                        // Deleting at least one placement is a committed screen operation;
+                        // releasing only an unplaced resource is not.
+                        if (removed) state.recordScreenMutation()
+                    }
                     'p' -> {
                         val slot = store.find(state.isAltScreenActive, id, number)
                         if (slot < 0) {
@@ -128,6 +134,7 @@ internal class GraphicsEngine(
                             if (outcome == TerminalGraphicsResult.OK) {
                                 replyId = store.id(slot)
                                 place(command, slot)
+                                state.recordScreenMutation()
                             }
                         }
                     }
@@ -166,7 +173,14 @@ internal class GraphicsEngine(
                             val image = decodedImage ?: decodeRaw(data, w.toInt(), h.toInt(), format)
                             if (number != 0L) replyId = store.allocateId(state.isAltScreenActive)
                             val slot = store.retain(state.isAltScreenActive, replyId, number, image)
-                            if (action == 'T') place(command, slot)
+                            if (action == 'T') {
+                                place(command, slot)
+                                state.recordScreenMutation()
+                            } else if (store.placementCount < placementsBefore) {
+                                // Resource replacement evicted placed images, changing visible content;
+                                // a pure transmission retains resources without touching placements.
+                                state.recordScreenMutation()
+                            }
                         }
                     }
                 }

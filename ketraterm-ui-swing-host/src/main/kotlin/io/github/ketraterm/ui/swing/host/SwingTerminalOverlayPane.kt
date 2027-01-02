@@ -24,10 +24,10 @@ import javax.swing.JPanel
 /**
  * Host-side overlay container for a terminal component and floating chrome.
  *
- * The content component keeps the pane's preferred, minimum, and maximum sizes.
- * The overlay component is positioned over the content at the top trailing edge
- * and never participates in normal content layout, so opening host chrome does
- * not resize or push down the terminal grid.
+ * The content component keeps the pane's preferred, minimum, and maximum sizes and is laid out
+ * immediately full-bleed on every layout pass. The overlay component is positioned over the
+ * content at the top trailing edge and never participates in normal content layout, so opening
+ * host chrome does not resize or push down the terminal grid.
  *
  * @param content primary terminal-area component.
  * @param overlay host-owned overlay chrome.
@@ -76,11 +76,18 @@ public class SwingTerminalOverlayPane
         override fun getMaximumSize(): Dimension = content.maximumSize
 
         /**
-         * Lays out content full-bleed and positions overlay chrome above it.
+         * Lays out content full-bleed and positions overlay chrome above it immediately.
          */
         override fun doLayout() {
-            content.setBounds(0, 0, width, height)
+            val w = width
+            val h = height
+            val oldContentBounds = content.bounds
+            content.setBounds(0, 0, w, h)
+            val oldOverlayBounds = overlay.bounds
             layoutOverlay(overlay)
+            if (content.bounds != oldContentBounds || overlay.bounds != oldOverlayBounds) {
+                repaint()
+            }
         }
 
         private fun layoutOverlay(component: Component) {

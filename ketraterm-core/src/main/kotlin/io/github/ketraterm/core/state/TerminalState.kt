@@ -103,6 +103,29 @@ internal class TerminalState(
     var cursorGeneration: Long = 0L
         private set
 
+    /**
+     * Identity of the continuous active-buffer display phase.
+     *
+     * Advances on every real primary/alternate switch, so leaving and re-entering
+     * the alternate screen yields a new phase even though the active buffer kind
+     * is again alternate. Idempotent mode requests and other screen mutations do
+     * not advance it. Positive; zero is reserved for providers without phase data.
+     */
+    var bufferPhase: Long = 1L
+        private set
+
+    /**
+     * Whether a viewport resize rebuilt and cleared alternate storage and no
+     * committed application screen operation has followed.
+     *
+     * Only reported while the alternate screen is active. Cursor, mode, title,
+     * focus, read-only frame and scrollback-view operations leave it intact;
+     * committed alt-screen writes, erases, scrolls, graphics placement changes,
+     * buffer switches, clears and RIS terminate it.
+     */
+    var isAltResizeCleared: Boolean = false
+        private set
+
     var lastPrintableRow: Int = NO_PRINTABLE_CELL
         private set
 
@@ -156,6 +179,9 @@ internal class TerminalState(
             altBuffer.clearKittyKeyboardStack()
         }
         activeBuffer = altBuffer
+        advanceBufferPhase()
+        // A real switch (with or without its companion clear) terminates an old hold.
+        isAltResizeCleared = false
         modes.kittyKeyboardFlags = activeBuffer.kittyKeyboardFlags
     }
 
@@ -170,6 +196,8 @@ internal class TerminalState(
         if (!isAltScreenActive) return
         graphics.invalidateTransfer()
         activeBuffer = primaryBuffer
+        advanceBufferPhase()
+        isAltResizeCleared = false
         primaryBuffer.savedCursor.followsPrimaryResize = false
         modes.kittyKeyboardFlags = activeBuffer.kittyKeyboardFlags
         cursorShape = primaryCursorShape
@@ -215,6 +243,37 @@ internal class TerminalState(
     private fun liveViewportTopIndex(): Int = (activeBuffer.ring.size - dimensions.height).coerceAtLeast(0)
 
     // Convenience helpers.
+
+    /**
+     * Records that a viewport resize rebuilt and cleared alternate storage.
+     * Called from the single alt-storage replacement point in buffer resize.
+     */
+    fun markAltStorageReplacedByResize() {
+        isAltResizeCleared = true
+    }
+
+    /**
+     * Central internal hook for application screen operations that actually
+     * changed visible terminal content. Must be called from primitive commit
+     * points (writes, erases, row edits, scrolling, graphics placement changes),
+     * never from generic generation/invalidation helpers.
+     *
+     * Clears the alternate resize provenance because the application has now
+     * asserted screen content; operations committed on the primary screen do
+     * not affect the alternate screen's own provenance.
+     */
+    fun recordScreenMutation() {
+        if (activeBuffer === altBuffer) isAltResizeCleared = false
+    }
+
+    /** Records that a full terminal reset (RIS) cleared all resize provenance. */
+    fun recordTerminalReset() {
+        isAltResizeCleared = false
+    }
+
+    private fun advanceBufferPhase() {
+        bufferPhase = if (bufferPhase == Long.MAX_VALUE) 1L else bufferPhase + 1L
+    }
 
     fun markVisualChanged() {
         frameGeneration++

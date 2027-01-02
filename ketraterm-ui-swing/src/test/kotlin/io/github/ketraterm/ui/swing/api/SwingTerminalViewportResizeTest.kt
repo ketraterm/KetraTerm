@@ -1,0 +1,1097 @@
+/*
+ * Copyright 2026 Gagik Sargsyan
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.ketraterm.ui.swing.api
+
+import io.github.ketraterm.core.TerminalBuffers
+import io.github.ketraterm.host.HostPolicy
+import io.github.ketraterm.render.api.TerminalRenderUnderline
+import io.github.ketraterm.session.TerminalSession
+import io.github.ketraterm.session.TerminalSessionState
+import io.github.ketraterm.transport.TerminalConnector
+import io.github.ketraterm.transport.TerminalConnectorListener
+import io.github.ketraterm.ui.swing.ViewportResizeClock
+import io.github.ketraterm.ui.swing.ViewportResizeScheduledHandle
+import io.github.ketraterm.ui.swing.ViewportResizeScheduler
+import io.github.ketraterm.ui.swing.hasRetainableVisibleContent
+import io.github.ketraterm.ui.swing.settings.SwingPadding
+import io.github.ketraterm.ui.swing.settings.SwingSettings
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.StandardTestDispatcher
+import org.junit.jupiter.api.Assertions.*
+import org.junit.jupiter.api.Test
+import java.awt.event.ComponentEvent
+import java.awt.image.BufferedImage
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+class SwingTerminalViewportResizeTest {
+    private class FakeClock(var now: Long = 0L) : ViewportResizeClock {
+        override fun nowMillis(): Long = now
+    }
+
+    private class FakeScheduler(
+        private val clock: FakeClock,
+    ) : ViewportResizeScheduler {
+        class Event(val due: Long, val action: Runnable) {
+            @Volatile var cancelled: Boolean = false
+        }
+
+        private val events = ArrayList<Event>()
+
+        override fun schedule(
+            delayMillis: Long,
+            action: Runnable,
+        ): ViewportResizeScheduledHandle {
+            val event = synchronized(events) { Event(clock.now + delayMillis, action).also { events += it } }
+            return ViewportResizeScheduledHandle { event.cancelled = true }
+        }
+
+        fun liveEvents(): List<Event> = synchronized(events) { events.filter { !it.cancelled } }
+
+        fun nextDue(): Long? = liveEvents().minOfOrNull { it.due }
+
+        fun fireNext() {
+            val event = synchronized(events) { events.filter { !it.cancelled }.minByOrNull { it.due } } ?: return
+            assertTrue(event.due <= clock.now, "event not due: ${event.due} > ${clock.now}")
+            event.cancelled = true
+            event.action.run()
+        }
+    }
+
+    private class FakeConnector : TerminalConnector {
+        val resizes = mutableListOf<Pair<Int, Int>>()
+        var resizeAttempts = 0
+        var failOnResize: ((Int, Int) -> Boolean)? = null
+        var holdResize: Pair<CountDownLatch, CountDownLatch>? = null
+
+        override fun start(listener: TerminalConnectorListener) = Unit
+
+        override fun resize(
+            columns: Int,
+            rows: Int,
+        ) {
+            resizeAttempts++
+            holdResize?.let { (entered, release) ->
+                entered.countDown()
+                check(release.await(10, TimeUnit.SECONDS)) { "resize gate not released" }
+            }
+            if (failOnResize?.invoke(columns, rows) == true) {
+                throw IllegalStateException("resize failed at ${columns}x$rows")
+            }
+            resizes += columns to rows
+        }
+
+        override fun write(
+            bytes: ByteArray,
+            offset: Int,
+            length: Int,
+        ) = Unit
+
+        override fun close() = Unit
+    }
+
+    private inner class Fixture(
+        initialColumns: Int = 10,
+        initialRows: Int = 2,
+        settingsProvider: (() -> SwingSettings)? = null,
+    ) : AutoCloseable {
+        val clock = FakeClock()
+        val scheduler = FakeScheduler(clock)
+        val dispatcher = StandardTestDispatcher()
+        val connector = FakeConnector()
+        val uiTasks = ConcurrentLinkedQueue<Runnable>()
+        val session =
+            TerminalSession
+                .create(
+                    TerminalBuffers.create(initialColumns, initialRows, maxHistory = 100),
+                    connector,
+                    workerDispatcher = dispatcher,
+                    ioDispatcher = dispatcher,
+                    cleanupDispatcher = dispatcher,
+                ).also {
+                    it.start(initialColumns, initialRows)
+                    connector.resizes.clear()
+                    connector.resizeAttempts = 0
+                }
+        val view =
+            edtCall {
+                SwingTerminal(
+                    settingsProvider ?: { settings() },
+                    SwingHostServices.create {
+                        it.uiDispatcher = TerminalUiDispatcher { task -> uiTasks.add(task) }
+                        it.scrollbarOverlayEnabled = false
+                    },
+                    searchDispatcher = dispatcher,
+                    hyperlinkDispatcher = dispatcher,
+                    suggestionDispatcher = dispatcher,
+                    mutationDispatcher = dispatcher,
+                ).also {
+                    it.size = it.preferredGridSize(initialColumns, initialRows)
+                    it.setViewportResizeTimingHooks(
+                        ViewportResizeClock { clock.nowMillis() },
+                        ViewportResizeScheduler { delay, action -> scheduler.schedule(delay, action) },
+                    )
+                }
+            }
+
+        fun bind(): MutableList<Throwable?> {
+            val completed = mutableListOf<Throwable?>()
+            edtCall { view.bind(session) { completed += it } }
+            return completed
+        }
+
+        fun flush() {
+            edtCall {
+                repeat(128) {
+                    dispatcher.scheduler.runCurrent()
+                    while (true) {
+                        val task = uiTasks.poll() ?: break
+                        task.run()
+                    }
+                }
+            }
+        }
+
+        fun runUiTasks() {
+            edtCall {
+                while (true) {
+                    val task = uiTasks.poll() ?: break
+                    task.run()
+                }
+            }
+        }
+
+        fun resizeComponent(
+            columns: Int,
+            rows: Int,
+        ) {
+            edtCall {
+                view.size = view.preferredGridSize(columns, rows)
+                val event = ComponentEvent(view, ComponentEvent.COMPONENT_RESIZED)
+                view.componentListeners.forEach { it.componentResized(event) }
+            }
+        }
+
+        fun fireDeadline() {
+            edtCall { scheduler.fireNext() }
+        }
+
+        fun feed(bytes: ByteArray) {
+            session.onBytes(bytes, 0, bytes.size)
+            session.requestRender(0)
+        }
+
+        fun feed(text: String) = feed(text.encodeToByteArray())
+
+        fun readGrid(): Pair<Int, Int> {
+            var cols = -1
+            var rows = -1
+            session.readRenderFrame {
+                cols = it.terminalColumns
+                rows = it.terminalRows
+            }
+            return cols to rows
+        }
+
+        override fun close() {
+            edtCall { view.dispose() }
+            flush()
+            session.close()
+            dispatcher.scheduler.runCurrent()
+        }
+    }
+
+    private fun settings(): SwingSettings =
+        SwingSettings.create {
+            it.columns = 10
+            it.rows = 2
+            it.padding = SwingPadding(0, 0, 0, 0)
+            it.alternateScreenPadding = SwingPadding(0, 0, 0, 0)
+            it.shellIntegrationDecorationGutterWidth = 0
+            it.cursorBlinkMillis = 0
+            it.stickyCommandHeadersEnabled = false
+        }
+
+    @Test
+    fun `component resized coalesces quiet and max deadlines and ignores sub-grid changes`() {
+        Fixture().use { f ->
+            val completed = f.bind()
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), completed)
+            f.connector.resizes.clear()
+            // Target matches the existing 10x2 grid: initial binding acknowledges without resizing.
+            assertTrue(f.connector.resizes.isEmpty())
+
+            f.resizeComponent(12, 2)
+            // Sub-grid changes (same target metadata) do not refresh the deadline.
+            edtCall { f.view.size = java.awt.Dimension(f.view.width + 1, f.view.height) }
+            f.clock.now = 100L
+            f.resizeComponent(13, 2)
+            f.clock.now = 200L
+            f.resizeComponent(14, 2)
+            f.clock.now = 300L
+            f.resizeComponent(14, 2) // identical target
+            assertEquals(380L, f.scheduler.nextDue(), "quiet deadline anchored at last change 200 + 180")
+            assertTrue(f.connector.resizes.isEmpty())
+            f.clock.now = 379L
+            assertEquals(0, f.connector.resizes.size)
+            assertTrue(f.scheduler.nextDue() == 380L)
+            f.clock.now = 380L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(listOf(14 to 2), f.connector.resizes)
+            assertEquals(14 to 2, f.readGrid())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+
+            // Continuous changes hit the fixed max deadline even while quiet keeps moving.
+            val firstChange = f.clock.now
+            f.resizeComponent(5, 2)
+            for (step in 1..4) {
+                f.clock.now = firstChange + step * 100L
+                f.resizeComponent(5 + step, 2)
+            }
+            assertEquals(firstChange + 500L, f.scheduler.nextDue())
+            f.clock.now = firstChange + 499L
+            assertTrue(f.connector.resizes.size == 1)
+            f.clock.now = firstChange + 500L
+            f.fireDeadline()
+            f.flush()
+            // Only the latest target is submitted once.
+            assertEquals(listOf(14 to 2, 9 to 2), f.connector.resizes)
+            assertEquals(9 to 2, f.readGrid())
+        }
+    }
+
+    @Test
+    fun `zero size clears pending and reshowing reads real geometry`() {
+        Fixture().use { f ->
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            edtCall {
+                f.view.setSize(0, 0)
+                val event = ComponentEvent(f.view, ComponentEvent.COMPONENT_RESIZED)
+                f.view.componentListeners.forEach { it.componentResized(event) }
+            }
+            assertNull(f.view.pendingViewportResizeTargetForTest)
+            assertNull(f.scheduler.nextDue())
+            f.clock.now = 1000L
+            f.fireDeadline()
+            f.flush()
+            assertTrue(f.connector.resizes.isEmpty(), "0x0 must not submit a resize")
+            f.resizeComponent(12, 3)
+            assertEquals(1180L, f.scheduler.nextDue())
+            f.clock.now = 1180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(listOf(12 to 3), f.connector.resizes)
+            assertEquals(12 to 3, f.readGrid())
+        }
+    }
+
+    @Test
+    fun `synchronous unbound zero and unchanged requests complete once without tokens`() {
+        val unbound =
+            edtCall {
+                SwingTerminal({ settings() }, SwingHostServices.create { it.uiDispatcher = TerminalUiDispatcher { task -> task.run() } })
+            }
+        val unboundCallbacks = mutableListOf<Throwable?>()
+        edtCall { unbound.resizeSessionToVisibleGrid { unboundCallbacks += it } }
+        assertEquals(1, unboundCallbacks.size)
+        assertInstanceOf(CancellationException::class.java, unboundCallbacks.single())
+        assertEquals(0, unbound.outstandingViewportResizeRequestsForTest)
+        edtCall { unbound.dispose() }
+
+        Fixture().use { f ->
+            edtCall { f.view.setSize(0, 0) }
+            val bindCompleted = f.bind()
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), bindCompleted)
+            f.connector.resizes.clear()
+            val zeroCallbacks = mutableListOf<Throwable?>()
+            edtCall { f.view.resizeSessionToVisibleGrid { zeroCallbacks += it } }
+            assertEquals(1, zeroCallbacks.size)
+            assertInstanceOf(CancellationException::class.java, zeroCallbacks.single())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            assertTrue(f.connector.resizes.isEmpty())
+
+            f.resizeComponent(10, 2)
+            f.flush()
+            f.connector.resizes.clear()
+            val reloaded = mutableListOf<Throwable?>()
+            edtCall { f.view.reloadSettings { reloaded += it } }
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), reloaded)
+            assertTrue(f.connector.resizes.isEmpty(), "unchanged geometry submits no resize")
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `queue full rejection leaves no token and explicit retry resets recovery state`() {
+        Fixture().use { f ->
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.resizeComponent(12, 3)
+            edtCall {
+                repeat(64) { f.view.setHostPolicy(HostPolicy()) {} }
+            }
+            val callbacks = mutableListOf<Throwable?>()
+            edtCall {
+                f.view.size = f.view.preferredGridSize(12, 3)
+                assertThrows(IllegalStateException::class.java) {
+                    f.view.resizeSessionToVisibleGrid { callbacks += it }
+                }
+            }
+            assertTrue(callbacks.isEmpty(), "propagated queue rejection must not complete twice")
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            assertNotNull(f.scheduler.nextDue(), "rejection schedules one delayed attempt")
+            f.flush()
+            val retried = mutableListOf<Throwable?>()
+            edtCall { f.view.resizeSessionToVisibleGrid { retried += it } }
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), retried)
+            assertEquals(listOf(12 to 3), f.connector.resizes)
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `submit stack synchronous supersede settles previous token once`() {
+        Fixture().use { f ->
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            val first = mutableListOf<Throwable?>()
+            val second = mutableListOf<Throwable?>()
+            edtCall {
+                f.view.size = f.view.preferredGridSize(12, 3)
+                f.view.resizeSessionToVisibleGrid { first += it }
+                f.view.size = f.view.preferredGridSize(14, 4)
+                f.view.resizeSessionToVisibleGrid { second += it }
+                // Second submit superseded the first pending geometry synchronously.
+                assertEquals(1, first.size)
+                assertInstanceOf(CancellationException::class.java, first.single())
+                assertEquals(0, second.size)
+                assertEquals(1, f.view.outstandingViewportResizeRequestsForTest)
+            }
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), second)
+            assertEquals(listOf(14 to 4), f.connector.resizes)
+            assertEquals(14 to 4, f.readGrid())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `explicit success and failure re-evaluate a later automatic pending target`() {
+        Fixture().use { f ->
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.resizeComponent(12, 3)
+            val explicit = mutableListOf<Throwable?>()
+            edtCall {
+                f.view.size = f.view.preferredGridSize(12, 3)
+                // Settings reload uses the immediate non-forced geometry route; its completion
+                // succeeds while a later bounds target becomes an automatic pending request.
+                f.view.reloadSettings { explicit += it }
+            }
+            // Bounds change while the explicit geometry request is still queued.
+            f.resizeComponent(14, 4)
+            assertEquals(14, f.view.pendingViewportResizeTargetForTest?.columns)
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), explicit)
+            assertEquals(12 to 3, f.readGrid())
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(listOf(12 to 3, 14 to 4), f.connector.resizes)
+            assertEquals(14 to 4, f.readGrid())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+        Fixture().use { f ->
+            f.connector.failOnResize = { cols, _ -> cols == 12 }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.resizeComponent(12, 3)
+            val explicit = mutableListOf<Throwable?>()
+            edtCall {
+                f.view.size = f.view.preferredGridSize(12, 3)
+                f.view.resizeSessionToVisibleGrid { explicit += it }
+            }
+            f.resizeComponent(14, 4)
+            f.flush()
+            assertEquals(1, explicit.size)
+            assertInstanceOf(IllegalStateException::class.java, explicit.single())
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(listOf(14 to 4), f.connector.resizes)
+            assertEquals(14 to 4, f.readGrid())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `A to B to A in-flight failure keeps installed A and restores it once`() {
+        Fixture().use { f ->
+            f.bind()
+            f.flush()
+            assertTrue(f.view.installedViewportResizeTargetForTest != null)
+            val initialInstalled = f.view.installedViewportResizeTargetForTest
+            f.connector.resizes.clear()
+            f.connector.resizeAttempts = 0
+            f.connector.failOnResize = { cols, _ -> cols == 12 }
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            // B is now the single automatic in-flight request.
+            assertEquals(0, f.view.pendingViewportResizeTargetForTest?.columns?.let { 1 } ?: 0)
+            f.resizeComponent(10, 2) // return to A while B is in flight
+            f.clock.now = 360L
+            f.fireDeadline()
+            f.flush()
+            // B failed after changing core; A is restored exactly once.
+            assertEquals(10 to 2, f.readGrid())
+            assertEquals(initialInstalled, f.view.installedViewportResizeTargetForTest)
+            assertEquals(listOf(10 to 2), f.connector.resizes)
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            assertNull(f.view.pendingViewportResizeTargetForTest)
+            // Only the B failure and A retry reached the connector.
+            assertEquals(2, f.connector.resizeAttempts)
+        }
+    }
+
+    @Test
+    fun `isCurrent false skips install and releases the old token without polluting a rebound binding`() {
+        Fixture().use { f ->
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            f.connector.holdResize = entered to release
+            val oldCallback = mutableListOf<Throwable?>()
+            edtCall {
+                f.view.size = f.view.preferredGridSize(12, 3)
+                f.view.resizeSessionToVisibleGrid { oldCallback += it }
+            }
+            val workerTask = FutureTask { f.dispatcher.scheduler.runCurrent() }
+            thread(name = "t2-blocked-worker") { workerTask.run() }
+            assertTrue(entered.await(10, TimeUnit.SECONDS))
+
+            val replacement =
+                TerminalSession
+                    .create(
+                        TerminalBuffers.create(10, 2, maxHistory = 10),
+                        FakeConnector().also { it.resizes.clear() },
+                        workerDispatcher = f.dispatcher,
+                        ioDispatcher = f.dispatcher,
+                        cleanupDispatcher = f.dispatcher,
+                    ).also { it.start(10, 2) }
+            val newCallback = mutableListOf<Throwable?>()
+            try {
+                edtCall {
+                    f.view.bind(replacement) { newCallback += it }
+                }
+                release.countDown()
+                workerTask.get(10, TimeUnit.SECONDS)
+                f.runUiTasks()
+                f.flush()
+                assertEquals(1, oldCallback.size)
+                assertInstanceOf(CancellationException::class.java, oldCallback.single())
+                assertFalse(oldCallback.single() == null)
+                assertEquals(listOf<Throwable?>(null), newCallback)
+                assertEquals(12 to 3, f.readGrid())
+                replacement.readRenderFrame {
+                    assertEquals(12, it.terminalColumns)
+                    assertEquals(3, it.terminalRows)
+                }
+                assertTrue(replacement.isClosed.not() && f.session.isClosed.not())
+                assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+                assertEquals(12, f.view.installedViewportResizeTargetForTest?.columns)
+            } finally {
+                release.countDown()
+                replacement.close()
+            }
+        }
+    }
+
+    @Test
+    fun `initial binding acknowledges an existing 80x24 grid without sequence growth`() {
+        Fixture(80, 24).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(80, 24) }
+            val completed = f.bind()
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), completed)
+            assertTrue(f.connector.resizes.isEmpty(), "matching existing grid needs no resize")
+            var sequence = -1L
+            f.session.readRenderFrame {
+                assertEquals(80, it.terminalColumns)
+                assertEquals(24, it.terminalRows)
+                sequence = it.resizeSequence
+            }
+            assertEquals(0L, sequence)
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertEquals(80, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(24, f.view.renderCacheForTest.terminalRows)
+            assertEquals(80, f.view.installedViewportResizeTargetForTest?.columns)
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `initial different target suppresses stale startup frame and installs matching frame`() {
+        Fixture(10, 2).use { f ->
+            // Publish the 10x2 startup frame before binding so it is available to the host.
+            edtCall { f.dispatcher.scheduler.runCurrent() }
+            edtCall { f.view.size = f.view.preferredGridSize(16, 4) }
+            val completed = f.bind()
+            // Startup 10x2 publication is mismatched with the initial target 16x4 and must be suppressed.
+            edtCall { f.view.refreshRenderCacheForTest(live = false) }
+            assertFalse(f.view.renderCacheForTest.hasFrame)
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), completed)
+            assertEquals(listOf(16 to 4), f.connector.resizes)
+            assertEquals(16 to 4, f.readGrid())
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertEquals(16, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(4, f.view.renderCacheForTest.terminalRows)
+            assertEquals(16, f.view.installedViewportResizeTargetForTest?.columns)
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `initial pending takes only the latest target and does not enqueue intermediate sizes`() {
+        Fixture(10, 2).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(12, 3) }
+            val completed = f.bind()
+            f.resizeComponent(14, 4)
+            f.resizeComponent(16, 5)
+            f.resizeComponent(14, 4)
+            f.flush()
+            assertEquals(listOf(12 to 3, 14 to 4), f.connector.resizes)
+            assertEquals(14 to 4, f.readGrid())
+            assertEquals(listOf<Throwable?>(null), completed)
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            assertEquals(14, f.view.installedViewportResizeTargetForTest?.columns)
+        }
+        Fixture(10, 2).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(12, 3) }
+            val completed = f.bind()
+            // Change away and back to the in-flight target before the request completes.
+            f.resizeComponent(14, 4)
+            f.resizeComponent(12, 3)
+            f.flush()
+            assertEquals(listOf(12 to 3), f.connector.resizes)
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(listOf<Throwable?>(null), completed)
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `initial failure reads the real session grid and cancellation reports once`() {
+        Fixture(10, 2).use { f ->
+            f.connector.failOnResize = { cols, _ -> cols == 12 }
+            edtCall { f.view.size = f.view.preferredGridSize(12, 3) }
+            val completed = f.bind()
+            f.flush()
+            assertEquals(1, completed.size)
+            assertInstanceOf(IllegalStateException::class.java, completed.single())
+            assertEquals(12 to 3, f.readGrid(), "core grid changed before connector failure")
+            assertNull(f.scheduler.nextDue(), "matching actual grid terminates retry scheduling")
+            assertEquals(12, f.view.installedViewportResizeTargetForTest?.columns)
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            assertEquals(1, f.connector.resizeAttempts)
+        }
+        Fixture(10, 2).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(12, 3) }
+            val completed = f.bind()
+            edtCall { f.view.dispose() }
+            f.flush()
+            assertEquals(1, completed.size)
+            assertInstanceOf(CancellationException::class.java, completed.single())
+            assertEquals(0, f.connector.resizeAttempts)
+            assertEquals(10 to 2, f.readGrid())
+            assertNull(f.scheduler.nextDue())
+        }
+    }
+
+    @Test
+    fun `initial zero size waits for positive size without requesting or suppressing forever`() {
+        Fixture(10, 2).use { f ->
+            edtCall { f.view.setSize(0, 0) }
+            val completed = f.bind()
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), completed)
+            assertTrue(f.connector.resizes.isEmpty())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            assertNull(f.scheduler.nextDue())
+            f.resizeComponent(12, 3)
+            f.flush()
+            assertEquals(listOf(12 to 3), f.connector.resizes)
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(12, f.view.installedViewportResizeTargetForTest?.columns)
+        }
+    }
+
+    @Test
+    fun `rebinding invalidates the old deadline and old operations only clean themselves`() {
+        Fixture(10, 2).use { f ->
+            f.bind()
+            f.flush()
+            f.resizeComponent(12, 3)
+            val stale = f.scheduler.liveEvents().single()
+            assertEquals(180L, stale.due)
+            edtCall { f.view.unbind() }
+            assertTrue(f.scheduler.liveEvents().isEmpty())
+            val replacementConnector = FakeConnector()
+            val replacement =
+                TerminalSession
+                    .create(
+                        TerminalBuffers.create(10, 2, maxHistory = 10),
+                        replacementConnector,
+                        workerDispatcher = f.dispatcher,
+                        ioDispatcher = f.dispatcher,
+                        cleanupDispatcher = f.dispatcher,
+                    ).also {
+                        it.start(10, 2)
+                        replacementConnector.resizes.clear()
+                    }
+            try {
+                val completed = mutableListOf<Throwable?>()
+                edtCall { f.view.bind(replacement) { completed += it } }
+                // Fire the stale scheduling identity after same-binding reattach/rebind.
+                edtCall { stale.action.run() }
+                f.flush()
+                assertEquals(listOf<Throwable?>(null), completed)
+                assertEquals(listOf(12 to 3), replacementConnector.resizes)
+                assertEquals(10 to 2, f.readGrid(), "old session stays unmodified")
+                replacement.readRenderFrame {
+                    assertEquals(12, it.terminalColumns)
+                    assertEquals(3, it.terminalRows)
+                }
+                assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            } finally {
+                replacement.close()
+            }
+        }
+    }
+
+    @Test
+    fun `anchor retry continuation preserves a newer pending target`() {
+        Fixture().use { f ->
+            repeat(8) { f.feed("row-$it\r\n") }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.connector.resizeAttempts = 0
+            val scrollHistory = f.view.viewportState().historySize
+            assertTrue(scrollHistory > 0)
+            edtCall { f.view.scrollFromScrollbar(4, true) }
+            val completed = mutableListOf<Throwable?>()
+            edtCall {
+                f.view.size = f.view.preferredGridSize(12, 3)
+                f.view.resizeSessionToVisibleGrid { completed += it }
+            }
+            // Run only worker admission/apply; the EDT installation remains queued.
+            val task = FutureTask { f.dispatcher.scheduler.runCurrent() }
+            thread(name = "t2-anchor-worker") { task.run() }
+            task.get(10, TimeUnit.SECONDS)
+            // Scroll again before the queued installation transfers completion to the anchor retry.
+            edtCall { f.view.scrollFromScrollbar(2, true) }
+            // Run the queued parent installation (which submits the anchor continuation child).
+            f.runUiTasks()
+            // The child is now accepted/queued; update bounds to create a newer automatic pending target.
+            f.resizeComponent(16, 5)
+            assertEquals(16, f.view.pendingViewportResizeTargetForTest?.columns)
+            assertEquals(1, f.view.outstandingViewportResizeRequestsForTest)
+            f.flush()
+            // Child installed 12x3 and released the original token; the newer 16x5 pending target survives.
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(1, completed.size)
+            assertInstanceOf(CancellationException::class.java, completed.single())
+            assertEquals(16, f.view.pendingViewportResizeTargetForTest?.columns)
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(listOf(12 to 3, 16 to 5), f.connector.resizes)
+            assertEquals(16 to 5, f.readGrid())
+            assertEquals(0, f.view.outstandingViewportResizeRequestsForTest)
+        }
+    }
+
+    @Test
+    fun `resize temporary empty alternate frame is rejected past old wall clock bounds and legal clears install`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            val completed = f.bind()
+            f.flush()
+            assertEquals(listOf<Throwable?>(null), completed)
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-A")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.activeBuffer == io.github.ketraterm.render.api.TerminalRenderBufferKind.ALTERNATE)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            val oldPhase = f.view.renderCacheForTest.bufferPhase
+
+            // Resize the alternate buffer: core clears storage with resizeCleared=true and publishes empty frames.
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(listOf(12 to 3), f.connector.resizes)
+            assertEquals(12 to 3, f.readGrid())
+            // Matching reset frame is rejected; old visible content remains installed.
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.renderCacheForTest.resizeCleared)
+
+            // Advance beyond the removed 180/1500ms wall-clock guards and republish the empty candidate.
+            f.clock.now = 20_000L
+            edtCall { f.session.requestRender(0) }
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+
+            // Continuous resize also keeps the hold.
+            f.resizeComponent(14, 3)
+            f.clock.now = 21_000L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+
+            // Application content clears resizeCleared and installs normally.
+            f.feed("B")
+            f.flush()
+            assertFalse(f.view.renderCacheForTest.activeBuffer == io.github.ketraterm.render.api.TerminalRenderBufferKind.PRIMARY)
+            assertEquals(14, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.renderCacheForTest.resizeCleared)
+            assertEquals(oldPhase, f.view.renderCacheForTest.bufferPhase)
+
+            // Explicit application clear is legal and must install as a normal empty screen.
+            f.feed("\u001B[2J")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.renderCacheForTest.resizeCleared)
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertEquals(14, f.view.renderCacheForTest.terminalColumns)
+        }
+    }
+
+    @Test
+    fun `decorated blank space frame survives resize temporary empty candidate`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            // Only underlined/struck default-background ASCII spaces; they still paint visible lines.
+            f.feed("\u001B[?1049h\u001B[4m \u001B[24m\u001B[9m \u001B[0m")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.activeBuffer == io.github.ketraterm.render.api.TerminalRenderBufferKind.ALTERNATE)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.renderCacheForTest.resizeCleared)
+        }
+    }
+
+    @Test
+    fun `blank non ASCII whitespace frame does not hold a resize temporary empty candidate`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            // Ideographic space is visually blank with default attributes.
+            f.feed("\u001B[?1049h\u3000")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+        }
+    }
+
+    @Test
+    fun `live and published frames share rejection and synchronized output empty marker handling`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-A")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+
+            // Synchronized output defers publication while the live snapshot shows resizeCleared.
+            f.feed("\u001B[?2026h")
+            f.flush()
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(12 to 3, f.readGrid())
+            // Published frame is still the pre-resize content; live candidate is an empty resize frame.
+            edtCall { f.view.refreshRenderCacheForTest(live = true) }
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            edtCall { f.view.refreshRenderCacheForTest(live = false) }
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+
+            // Closing synchronized output publishes the marker-only frame, still rejected.
+            f.feed("\u001B[?2026l")
+            f.flush()
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+
+            // Application output installs at the new geometry.
+            f.feed("C")
+            f.flush()
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+        }
+    }
+
+    @Test
+    fun `alternate buffer exit and reentry advances phase and ends the stale hold`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-X")
+            f.flush()
+            val firstPhase = f.view.renderCacheForTest.bufferPhase
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            // Exit and re-enter the alternate screen: same enum, new continuous phase.
+            f.feed("\u001B[?1049l")
+            f.flush()
+            f.feed("\u001B[?1049h")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.activeBuffer == io.github.ketraterm.render.api.TerminalRenderBufferKind.ALTERNATE)
+            assertNotEquals(firstPhase, f.view.renderCacheForTest.bufferPhase)
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+        }
+    }
+
+    @Test
+    fun `alternate shrink paints bottom anchored without scaling while primary paints normally`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049h\u001B[3;1HBOTTOM")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            val full = edtCall { paint(f.view) }
+            val fullHeight = full.height
+            val cellHeight = fullHeight / 3
+            // Shrinking bounds leaves old alt frame visible bottom-anchored without upscaling.
+            f.resizeComponent(10, 2)
+            val shrunk = edtCall { paint(f.view) }
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            assertEquals(cellHeight * 2, shrunk.height)
+            for (y in 0 until shrunk.height) {
+                for (x in 0 until shrunk.width) {
+                    assertEquals(full.getRGB(x, fullHeight - shrunk.height + y), shrunk.getRGB(x, y), "pixel $x,$y")
+                }
+            }
+            // Grow exposes remainder background rather than an unpainted region.
+            f.resizeComponent(10, 4)
+            val grown = edtCall { paint(f.view) }
+            assertEquals(cellHeight * 4, grown.height)
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            assertEquals(grown.getRGB(0, grown.height - 1), grown.getRGB(grown.width - 1, grown.height - 1))
+        }
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("TOP")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            f.resizeComponent(10, 2)
+            assertFalse(f.view.usesStaleAltResizePaintingForTest(), "primary must use the normal painter")
+            val image = edtCall { paint(f.view) }
+            val cellHeight = image.height / 2
+            var nonBackground = 0
+            for (y in 0 until cellHeight) {
+                for (x in 0 until image.width) {
+                    if (image.getRGB(x, y) != image.getRGB(0, image.height - 1)) nonBackground++
+                }
+            }
+            assertTrue(nonBackground > 0, "primary top content stays at the top instead of bottom-anchored stale paint")
+            f.view.selectAll()
+            assertFalse(f.view.usesStaleAltResizePaintingForTest(), "selection never switches primary to alt stale paint")
+        }
+    }
+
+    @Test
+    fun `OSC 8 hyperlink space with visible presentation survives resize and stale paint redraws underline`() {
+        val underlineColor = 0xffff0000.toInt()
+        val presentation =
+            SwingHyperlinkPresentation(
+                normal = SwingHyperlinkStyle(underlineStyle = TerminalRenderUnderline.SINGLE, underlineArgb = underlineColor, underlineThickness = 2),
+                isVisible = true,
+            )
+        val visibleSettings = settings().copy { it.osc8HyperlinkPresentation = presentation }
+        Fixture(10, 3, settingsProvider = { visibleSettings }).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            // Default background/decorations with an OSC 8 hyperlink on a blank space.
+            f.feed("\u001B[?1049h\u001B]8;;https://example.com/\u0007 \u001B]8;;\u0007")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.activeBuffer == io.github.ketraterm.render.api.TerminalRenderBufferKind.ALTERNATE)
+            val context = f.view.hyperlinkPresentationContextForTest()
+            assertNotNull(context.osc8Presentation.normal?.underlineStyle)
+            assertTrue(context.osc8Presentation.isVisible)
+            assertEquals(presentation, context.osc8Presentation)
+            assertTrue(f.view.hasRetainableVisibleContentForTest())
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent(context))
+
+            val normalImage = edtCall { paint(f.view) }
+            val normalRedPixels = redPixels(normalImage, underlineColor)
+            assertTrue(normalRedPixels.isNotEmpty(), "normal paint draws the configured OSC 8 underline")
+
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent(f.view.hyperlinkPresentationContextForTest()))
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            val staleContext = f.view.hyperlinkPresentationContextForTest()
+            assertEquals(context.osc8Presentation, staleContext.osc8Presentation, "stale paint uses the same effective presentation")
+
+            val staleImage = edtCall { paint(f.view) }
+            for (point in normalRedPixels) {
+                assertEquals(
+                    underlineColor,
+                    staleImage.getRGB(point.x, point.y),
+                    "stale fallback redraws hyperlink underline at ${point.x},${point.y}",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `OSC 8 hyperlink space with non drawing presentation does not hold resize candidate`() {
+        val hiddenSettings =
+            settings().copy {
+                it.osc8HyperlinkPresentation =
+                    SwingHyperlinkPresentation(
+                        normal = SwingHyperlinkStyle(underlineStyle = TerminalRenderUnderline.NONE),
+                        isVisible = false,
+                    )
+            }
+        Fixture(10, 3, settingsProvider = { hiddenSettings }).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049h\u001B]8;;https://example.com/\u0007 \u001B]8;;\u0007")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertFalse(f.view.hyperlinkPresentationContextForTest().osc8Presentation.normal?.underlineStyle?.let {
+                it != TerminalRenderUnderline.NONE
+            } == true)
+            assertFalse(f.view.hasRetainableVisibleContentForTest())
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent(f.view.hyperlinkPresentationContextForTest()))
+
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(12 to 3, f.readGrid())
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent(f.view.hyperlinkPresentationContextForTest()))
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+        }
+    }
+
+    private fun redPixels(
+        image: BufferedImage,
+        color: Int,
+    ): List<java.awt.Point> {
+        val points = ArrayList<java.awt.Point>()
+        for (y in 0 until image.height) {
+            for (x in 0 until image.width) {
+                if (image.getRGB(x, y) == color) points += java.awt.Point(x, y)
+            }
+        }
+        return points
+    }
+
+    private fun paint(component: SwingTerminal): BufferedImage {
+        val image = BufferedImage(component.width, component.height, BufferedImage.TYPE_INT_ARGB)
+        val graphics = image.createGraphics()
+        try {
+            component.paint(graphics)
+        } finally {
+            graphics.dispose()
+        }
+        return image
+    }
+}

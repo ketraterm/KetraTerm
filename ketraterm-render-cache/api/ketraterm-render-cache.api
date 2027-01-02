@@ -7,6 +7,7 @@ public final class io/github/ketraterm/render/cache/TerminalRenderCache : io/git
 	public final fun clusterText (II)Ljava/lang/String;
 	public final fun getActiveBuffer ()Lio/github/ketraterm/render/api/TerminalRenderBufferKind;
 	public final fun getAttrWords ()[J
+	public final fun getBufferPhase ()J
 	public final fun getClusterCodepoints ()[I
 	public final fun getClusterRefs ()[J
 	public final fun getCodeWords ()[I
@@ -40,10 +41,14 @@ public final class io/github/ketraterm/render/cache/TerminalRenderCache : io/git
 	public final fun getOutputEndAbsoluteRow ()J
 	public final fun getPalette ()Lio/github/ketraterm/render/api/TerminalColorPalette;
 	public final fun getRegisteredGlyphs ()Lio/github/ketraterm/render/api/TerminalRenderGlyphs;
+	public final fun getResizeCleared ()Z
+	public final fun getResizeSequence ()J
 	public final fun getRows ()I
 	public final fun getScrollbackOffset ()I
 	public final fun getShapeChangedOnLastUpdate ()Z
 	public final fun getStructureGeneration ()J
+	public final fun getTerminalColumns ()I
+	public final fun getTerminalRows ()I
 	public final fun reset ()V
 	public final fun rowOffset (I)I
 	public final fun updateFrom (Lio/github/ketraterm/render/api/TerminalRenderFrameReader;)V
@@ -104,6 +109,7 @@ public final class io/github/ketraterm/render/cache/TerminalRenderRowSnapshot : 
 	public static final fun copyOf (Lio/github/ketraterm/render/api/TerminalRenderFrame;I)Lio/github/ketraterm/render/cache/TerminalRenderRowSnapshot;
 	public fun copyTextLine (I[II[IILio/github/ketraterm/render/api/TerminalRenderClusterDataSink;)V
 	public fun getActiveBuffer ()Lio/github/ketraterm/render/api/TerminalRenderBufferKind;
+	public fun getBufferPhase ()J
 	public fun getColumns ()I
 	public fun getContentGeneration ()J
 	public fun getCursor ()Lio/github/ketraterm/render/api/TerminalRenderCursor;
@@ -116,10 +122,14 @@ public final class io/github/ketraterm/render/cache/TerminalRenderRowSnapshot : 
 	public fun getHistorySize ()I
 	public fun getOutputEndAbsoluteRow ()J
 	public fun getPalette ()Lio/github/ketraterm/render/api/TerminalColorPalette;
+	public fun getResizeCleared ()Z
+	public fun getResizeSequence ()J
 	public fun getRows ()I
 	public fun getScrollbackOffset ()I
 	public final fun getStorageBytes ()J
 	public fun getStructureGeneration ()J
+	public fun getTerminalColumns ()I
+	public fun getTerminalRows ()I
 	public fun lineGeneration (I)J
 	public fun lineId (I)J
 	public fun lineWrapped (I)Z

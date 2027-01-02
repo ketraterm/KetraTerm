@@ -456,6 +456,8 @@ class SwingTerminalScrollbackTest {
         SwingUtilities.invokeAndWait {
             component.size = component.preferredGridSize(columns = 3, rows = 8)
             component.dispatchEvent(ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED))
+            // Automatic resize submission is coalesced; request the new grid immediately for this assertion.
+            component.resizeSessionToVisibleGrid()
             resizedRows = component.viewportState().requestedRows
         }
 
@@ -711,6 +713,8 @@ class SwingTerminalScrollbackTest {
             assertEquals(columns, terminal.width)
             component.size = component.preferredGridSize(100, 4, TerminalRenderBufferKind.ALTERNATE)
             component.dispatchEvent(ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED))
+            // Automatic resize submission is coalesced; request the new grid immediately for this assertion.
+            component.resizeSessionToVisibleGrid()
             dispatcher.scheduler.runCurrent()
             assertEquals(100, terminal.width)
             assertEquals(4, terminal.height)
@@ -769,6 +773,8 @@ class SwingTerminalScrollbackTest {
             SwingUtilities.invokeAndWait {
                 component.size = component.preferredGridSize(20, 5)
                 component.dispatchEvent(ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED))
+                // Automatic resize submission is coalesced; request the new grid immediately for this assertion.
+                component.resizeSessionToVisibleGrid()
                 dispatcher.scheduler.runCurrent()
                 assertEquals(20, terminal.width)
                 assertEquals(5, terminal.height)

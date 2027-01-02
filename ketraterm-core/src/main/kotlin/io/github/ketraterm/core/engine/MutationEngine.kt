@@ -103,6 +103,7 @@ internal class MutationEngine(
         val n = count.coerceIn(0, bottom - top + 1)
         if (n == 0) return
 
+        state.recordScreenMutation()
         state.graphics.scroll(
             state.isAltScreenActive,
             top,
@@ -159,6 +160,7 @@ internal class MutationEngine(
         val n = count.coerceIn(0, bottom - top + 1)
         if (n == 0) return
 
+        state.recordScreenMutation()
         state.graphics.scroll(
             state.isAltScreenActive,
             top,
@@ -480,6 +482,7 @@ internal class MutationEngine(
             state.clearLastPrintableCell()
             return
         }
+        state.recordScreenMutation()
 
         var line = getLine(cRow)
 
@@ -584,6 +587,7 @@ internal class MutationEngine(
         ) {
             val line = getLine(cRow)
             if (line.rawCodepoint(cCol) == TerminalConstants.EMPTY) {
+                state.recordScreenMutation()
                 line.setCell(cCol, codepoint, attr, extendedAttr)
                 line.hasOutput = true
                 state.markLineChanged(line)
@@ -674,6 +678,7 @@ internal class MutationEngine(
                 val line = getLine(row)
                 val written = writeSpan(line, col, index, minOf(count - index, columns - col), attr, extendedAttr)
                 if (written > 0) {
+                    state.recordScreenMutation()
                     line.hasOutput = true
                     state.markLineChanged(line)
                     state.rememberPrintableCell(row, col + written - 1)
@@ -728,6 +733,7 @@ internal class MutationEngine(
         val line = getLine(row)
         val raw = line.rawCodepoint(col)
         if (raw == TerminalConstants.EMPTY || raw == TerminalConstants.WIDE_CHAR_SPACER) return
+        state.recordScreenMutation()
 
         val attr = line.getPackedAttr(col)
         val extendedAttr = line.getPackedExtendedAttr(col)
@@ -808,6 +814,7 @@ internal class MutationEngine(
 
         structuralMutation {
             mutateLines(count) { absCursorRow, absBottom, times ->
+                state.recordScreenMutation()
                 if (!state.modes.isLeftRightMarginMode) {
                     state.ring.rotateDown(absCursorRow, absBottom, times)
                     for (row in absCursorRow + times - 1 downTo absCursorRow) {
@@ -830,6 +837,7 @@ internal class MutationEngine(
 
         structuralMutation {
             mutateLines(count) { absCursorRow, absBottom, times ->
+                state.recordScreenMutation()
                 if (!state.modes.isLeftRightMarginMode) {
                     state.ring.rotateUp(absCursorRow, absBottom, times)
                     for (row in absBottom - times + 1..absBottom) {
@@ -864,6 +872,7 @@ internal class MutationEngine(
             if (!isCursorInMargins()) return@structuralMutation
             val cRow = state.cursor.row
             val cCol = state.cursor.col
+            state.recordScreenMutation()
 
             val line = getLine(cRow)
 
@@ -902,6 +911,7 @@ internal class MutationEngine(
             if (!isCursorInMargins()) return@structuralMutation
             val cRow = state.cursor.row
             val cCol = state.cursor.col
+            state.recordScreenMutation()
 
             val safeCount = count.coerceAtMost(rightMargin - cCol + 1)
 
@@ -942,6 +952,7 @@ internal class MutationEngine(
             val cCol = state.cursor.col
             val safeCount = count.coerceAtMost(rightMargin - cCol + 1)
             if (safeCount <= 0) return@structuralMutation
+            state.recordScreenMutation()
 
             for (row in state.scrollTop..state.scrollBottom) {
                 prepareInsertColumnShift(row, cCol, safeCount)
@@ -967,6 +978,7 @@ internal class MutationEngine(
             val cCol = state.cursor.col
             val safeCount = count.coerceAtMost(rightMargin - cCol + 1)
             if (safeCount <= 0) return@structuralMutation
+            state.recordScreenMutation()
 
             for (row in state.scrollTop..state.scrollBottom) {
                 prepareDeleteColumnShift(row, cCol, safeCount)
@@ -1033,6 +1045,8 @@ internal class MutationEngine(
             val cCol = state.cursor.col
             if (cRow !in 0 until height || cCol !in 0 until width) return@structuralMutation
             if (state.modes.isLeftRightMarginMode && cCol !in leftMargin..rightMargin) return@structuralMutation
+            // A legal ECH is an application erase even when the range is already blank.
+            state.recordScreenMutation()
 
             val safeCount = if (count == 0) 1 else count
             val endExclusive =
@@ -1080,6 +1094,7 @@ internal class MutationEngine(
             val cRow = state.cursor.row
             val cCol = state.cursor.col
             if (cRow !in 0 until height || cCol !in 0 until width) return@structuralMutation
+            state.recordScreenMutation()
             eraseLineToEndInternal(cRow, cCol)
         }
 
@@ -1110,6 +1125,7 @@ internal class MutationEngine(
             val cRow = state.cursor.row
             val cCol = state.cursor.col.coerceAtMost(width - 1)
             if (cRow !in 0 until height || cCol < 0) return@structuralMutation
+            state.recordScreenMutation()
             eraseLineToCursorInternal(cRow, cCol)
         }
 
@@ -1118,6 +1134,7 @@ internal class MutationEngine(
         structuralMutation {
             val cRow = state.cursor.row
             if (cRow !in 0 until height) return@structuralMutation
+            state.recordScreenMutation()
             breakSoftWrapInto(cRow)
             val line = getLine(cRow)
             if (state.modes.isLeftRightMarginMode) {
@@ -1146,6 +1163,7 @@ internal class MutationEngine(
             val cRow = state.cursor.row
             val cCol = state.cursor.col
             if (cRow !in 0 until height || cCol !in 0 until width) return@structuralMutation
+            state.recordScreenMutation()
 
             if (state.modes.isLeftRightMarginMode) {
                 if (cCol !in leftMargin..rightMargin) {
@@ -1166,6 +1184,7 @@ internal class MutationEngine(
             val cRow = state.cursor.row
             val cCol = state.cursor.col.coerceAtMost(width - 1)
             if (cRow !in 0 until height || cCol < 0) return@structuralMutation
+            state.recordScreenMutation()
 
             if (state.modes.isLeftRightMarginMode) {
                 if (cCol !in leftMargin..rightMargin) return@structuralMutation
@@ -1180,6 +1199,7 @@ internal class MutationEngine(
         structuralMutation {
             val cRow = state.cursor.row
             if (cRow !in 0 until height) return@structuralMutation
+            state.recordScreenMutation()
             if (state.modes.isLeftRightMarginMode) {
                 selectiveEraseRange(cRow, leftMargin, rightMargin + 1)
             } else {
@@ -1193,6 +1213,7 @@ internal class MutationEngine(
             val cRow = state.cursor.row
             val cCol = state.cursor.col
             if (cRow !in 0 until height) return@structuralMutation
+            state.recordScreenMutation()
 
             if (cCol in 0 until width) {
                 eraseLineToEndInternal(cRow, cCol)
@@ -1210,6 +1231,7 @@ internal class MutationEngine(
         structuralMutation {
             val cRow = state.cursor.row
             if (cRow !in 0 until height) return@structuralMutation
+            state.recordScreenMutation()
 
             for (row in 0 until cRow) {
                 val line = getLine(row)
@@ -1229,6 +1251,7 @@ internal class MutationEngine(
             val cRow = state.cursor.row
             val cCol = state.cursor.col
             if (cRow !in 0 until height) return@structuralMutation
+            state.recordScreenMutation()
 
             if (cCol in 0 until width) {
                 if (state.modes.isLeftRightMarginMode) {
@@ -1254,6 +1277,7 @@ internal class MutationEngine(
         structuralMutation {
             val cRow = state.cursor.row
             if (cRow !in 0 until height) return@structuralMutation
+            state.recordScreenMutation()
 
             for (row in 0 until cRow) {
                 selectiveEraseRange(row, 0, width)
@@ -1274,6 +1298,7 @@ internal class MutationEngine(
     /** Selectively erases the entire visible screen without moving the cursor (DECSED 2). */
     fun selectiveEraseEntireScreen() =
         structuralMutation {
+            state.recordScreenMutation()
             for (row in 0 until height) {
                 selectiveEraseRange(row, 0, width)
             }
@@ -1295,6 +1320,7 @@ internal class MutationEngine(
         selective: Boolean,
     ) = structuralMutation {
         state.withResolvedRectangle(top, left, bottom, right) { topRow, leftCol, bottomRow, rightCol ->
+            state.recordScreenMutation()
             for (row in topRow..bottomRow) {
                 if (selective) {
                     selectiveEraseRange(row, leftCol, rightCol + 1)
@@ -1322,6 +1348,7 @@ internal class MutationEngine(
         if (codepoint !in 0..0x10FFFF || codepoint in 0xD800..0xDFFF) return@structuralMutation
 
         state.withResolvedRectangle(top, left, bottom, right) { topRow, leftCol, bottomRow, rightCol ->
+            state.recordScreenMutation()
             for (row in topRow..bottomRow) {
                 val line = getLine(row)
                 for (col in leftCol..rightCol) {
@@ -1370,6 +1397,7 @@ internal class MutationEngine(
             val copyColumns = minOf(sourceColumns, colLimit - destinationCol + 1)
             if (copyRows <= 0 || copyColumns <= 0) return@withResolvedRectangle
 
+            state.recordScreenMutation()
             snapshotRectangle(topRow, leftCol, copyRows, copyColumns)
 
             // Clear all target occupants before writing so a copied leader and spacer cannot
@@ -1434,6 +1462,7 @@ internal class MutationEngine(
         val supportedSetMask = setMask and DecRectangleAttribute.ALL
         val supportedClearMask = clearMask and DecRectangleAttribute.ALL
         if (supportedSetMask == 0 && supportedClearMask == 0) return@structuralMutation
+        state.recordScreenMutation()
 
         withAttributeExtent(top, left, bottom, right) { row, from, to, materializeBlanks ->
             applyRectangleAttributeRange(
@@ -1458,6 +1487,7 @@ internal class MutationEngine(
     ) = structuralMutation {
         val supportedReverseMask = reverseMask and DecRectangleAttribute.ALL
         if (supportedReverseMask == 0) return@structuralMutation
+        state.recordScreenMutation()
 
         withAttributeExtent(top, left, bottom, right) { row, from, to, materializeBlanks ->
             applyRectangleAttributeRange(
@@ -1658,6 +1688,7 @@ internal class MutationEngine(
         }
 
     private fun clearViewportInternal() {
+        state.recordScreenMutation()
         state.graphics.clear(state.isAltScreenActive, history = false)
         for (row in 0 until height.coerceAtMost(state.ring.size)) {
             val line = getLine(row)
@@ -1703,6 +1734,7 @@ internal class MutationEngine(
 
     /** Clears both the viewport and retained history on the active buffer. */
     private fun clearAllHistoryInternal() {
+        state.recordScreenMutation()
         state.graphics.clear(state.isAltScreenActive, data = true)
         state.graphics.invalidateTransfer()
         state.activeBuffer.clearGrid(blankAttr, blankExtendedAttr, height)
@@ -1792,6 +1824,7 @@ internal class MutationEngine(
     fun decaln() =
         structuralMutation {
             state.cancelPendingWrap()
+            state.recordScreenMutation()
 
             // Reset margins
             state.activeBuffer.resetScrollRegion(height)

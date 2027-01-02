@@ -1624,6 +1624,8 @@ class SwingTerminalThreadingTest {
             edtCall {
                 component.size = Dimension(320, 160)
                 component.dispatchEvent(ComponentEvent(component, ComponentEvent.COMPONENT_RESIZED))
+                // Automatic resize submission is coalesced; request the new grid immediately for this assertion.
+                component.resizeSessionToVisibleGrid()
                 dispatcher.scheduler.runCurrent()
                 component.visibleGridSize()
             }

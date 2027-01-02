@@ -38,6 +38,13 @@ public class TerminalRenderRowSnapshot private constructor(
     public override val palette: TerminalColorPalette get() = data.palette
     public override val cursor: TerminalRenderCursor get() = HIDDEN_CURSOR
 
+    // Preserve the source frame's provenance and terminal geometry through a row copy.
+    public override val resizeSequence: Long get() = data.resizeSequence
+    public override val bufferPhase: Long get() = data.bufferPhase
+    public override val resizeCleared: Boolean get() = data.resizeCleared
+    public override val terminalColumns: Int get() = data.terminalColumns
+    public override val terminalRows: Int get() = data.terminalRows
+
     /** Cell and cluster-plane bytes, excluding fixed row, object and palette overhead. */
     public val storageBytes: Long get() =
         data.codeWords.size.toLong() * 4 + data.attrWords.size.toLong() * 8 + data.extraAttrWords.size.toLong() * 8 +
