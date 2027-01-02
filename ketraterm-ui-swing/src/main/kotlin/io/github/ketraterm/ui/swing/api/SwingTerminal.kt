@@ -829,6 +829,24 @@ public open class SwingTerminal
                     override fun hyperlinkAction(hyperlinkId: Int): SwingHyperlinkAction? =
                         hyperlinkDiscoveryController.discoveredHyperlink(hyperlinkId, renderCache)?.action
 
+                    override fun hyperlinkOccurrence(hyperlinkId: Int): TerminalHyperlinkOccurrence? {
+                        if (hyperlinkId > 0) {
+                            val uri = session?.hyperlinkUri(hyperlinkId) ?: return null
+                            return TerminalHyperlinkOccurrence(uri = uri)
+                        }
+                        if (hyperlinkId < 0) {
+                            val link = hyperlinkDiscoveryController.discoveredHyperlink(hyperlinkId, renderCache) ?: return null
+                            return TerminalHyperlinkOccurrence(
+                                uri = link.uri,
+                                action = link.action,
+                                sourceRange = link.sourceRange,
+                            )
+                        }
+                        return null
+                    }
+
+                    override fun bindingIdentity(): Any? = this@SwingTerminal.bindingIdentity
+
                     override fun enterHyperlink(
                         action: SwingHyperlinkAction,
                         row: Int,
@@ -1014,7 +1032,15 @@ public open class SwingTerminal
                             forcedByShift = forcedByShift,
                         )
 
-                    override fun handleHyperlinkMousePressed(event: MouseEvent): Boolean = hyperlinkController.handleMousePressed(event)
+                    override fun handleHyperlinkMousePressed(event: MouseEvent): Boolean {
+                        val handled = hyperlinkController.handleMousePressed(event)
+                        if (handled && hyperlinkController.pressedHyperlinkStartsSelectionDrag) {
+                            // Direct unmodified links still allow a selection drag; the selection
+                            // press arms the drag without overriding modifier-click selection retention.
+                            selectionController.handleSelectionMousePressed(event)
+                        }
+                        return handled
+                    }
 
                     override fun handleHyperlinkMouseReleased(event: MouseEvent): Boolean = hyperlinkController.handleMouseReleased(event)
 
@@ -1252,6 +1278,8 @@ public open class SwingTerminal
         internal fun hyperlinkPresentationContextForTest(
             cache: TerminalRenderCache = renderCache,
         ): RetainableHyperlinkPresentationContext = hyperlinkPresentationContextFor(cache)
+
+        internal val hoveredHyperlinkIdForTest: Int get() = hyperlinkController.hoveredHyperlinkId
 
         internal fun hasRetainableVisibleContentForTest(
             cache: TerminalRenderCache = renderCache,

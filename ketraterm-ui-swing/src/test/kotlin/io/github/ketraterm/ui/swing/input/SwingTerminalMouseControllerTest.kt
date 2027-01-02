@@ -227,6 +227,38 @@ class SwingTerminalMouseControllerTest {
         }
 
         @Test
+        fun `direct click opens once and is consumed without terminal mouse reports under tracking`() {
+            val host = RecordingMouseHost(mouseTrackingMode = MouseTrackingMode.ANY_EVENT, hyperlinkPressHandled = true)
+            val controller = SwingTerminalMouseController(host)
+            val press = mousePressed(button = MouseEvent.BUTTON1, modifiers = 0)
+            controller.mouseListener.mousePressed(press)
+            assertEquals(1, host.hyperlinkPressCount)
+            assertTrue(host.mouseReports.isEmpty(), "hyperlink press must not reach terminal mouse tracking")
+
+            host.hyperlinkReleaseHandled = true
+            val release = mouseReleased()
+            controller.mouseListener.mouseReleased(release)
+            assertEquals(1, host.hyperlinkReleaseCount)
+            assertTrue(host.mouseReports.isEmpty(), "hyperlink release must not reach terminal mouse tracking")
+            assertEquals(1, host.selectionReleaseCount)
+            assertFalse(controller.hasPressedButtons)
+        }
+
+        @Test
+        fun `tracking non-link press motion and release still report to terminal`() {
+            val host = RecordingMouseHost(mouseTrackingMode = MouseTrackingMode.ANY_EVENT)
+            val controller = SwingTerminalMouseController(host)
+            controller.mouseListener.mousePressed(mousePressed(MouseEvent.BUTTON1, 0))
+            controller.mouseMotionListener.mouseDragged(mouseDragged())
+            controller.mouseListener.mouseReleased(mouseReleased())
+            assertEquals(
+                listOf(TerminalMouseEventType.PRESS, TerminalMouseEventType.MOTION, TerminalMouseEventType.RELEASE),
+                host.mouseReports.map { it.type },
+            )
+            assertTrue(host.mouseReports.isNotEmpty())
+        }
+
+        @Test
         fun `navigation modifier hyperlink click bypasses terminal mouse reporting`() {
             val host = RecordingMouseHost(mouseTrackingMode = MouseTrackingMode.NORMAL, hyperlinkPressHandled = true)
             val controller = SwingTerminalMouseController(host)

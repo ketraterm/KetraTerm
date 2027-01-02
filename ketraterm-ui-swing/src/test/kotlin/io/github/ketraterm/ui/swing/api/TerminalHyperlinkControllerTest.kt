@@ -23,8 +23,7 @@ import io.github.ketraterm.input.event.TerminalKeyEvent
 import io.github.ketraterm.input.event.TerminalMouseEvent
 import io.github.ketraterm.input.event.TerminalPasteEvent
 import io.github.ketraterm.parser.api.TerminalOutputParser
-import io.github.ketraterm.render.api.TerminalRenderFrameConsumer
-import io.github.ketraterm.render.api.TerminalRenderFrameReader
+import io.github.ketraterm.render.api.*
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.render.cache.TerminalRenderPublisher
 import io.github.ketraterm.session.TerminalSession
@@ -400,16 +399,471 @@ class TerminalHyperlinkControllerTest {
         val endColumn: Int,
     )
 
+    @Test
+    fun `OSC8 buffer phase change with the same destination cancels activation`() {
+        SwingUtilities.invokeAndWait {
+            val opened = ArrayList<String>()
+            Osc8PipelineFixture(10, 2, hyperlinkHandler = TerminalHyperlinkHandler { opened.add(it) }).use { f ->
+                val uri = "https://example.com/shared"
+                f.accept("\u001b[?1049h" + osc8(uri, "AA", "shared"))
+                f.refresh()
+                assertTrue(f.press())
+                f.accept("\u001b[?1049l\u001b[?1049h" + osc8(uri, "AA", "shared"))
+                f.refresh()
+                f.controller.refreshHyperlinkHover()
+                assertFalse(f.release(), "buffer phase change between press and release must cancel")
+                assertTrue(opened.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `discovered click opens once across reallocated ids with same occurrence target and range`() {
+        val f = DiscoveredOccurrenceFixture()
+        f.addLink(-1, row = 0, start = 0, end = 4)
+        f.press(column = 1)
+        f.clearLink(-1, row = 0, start = 0, end = 4)
+        f.addLink(-2, row = 0, start = 0, end = 4, uri = f.uri, sourceRange = f.sourceRange)
+        f.release(column = 1)
+        assertEquals(listOf(-2), f.opened, "open must target the current (reallocated) occurrence")
+        f.release(column = 3)
+        assertEquals(listOf(-2), f.opened, "no release callback opens twice")
+    }
+
+    @Test
+    fun `discovered release within the same occurrence or across streaming rows opens`() {
+        val f = DiscoveredOccurrenceFixture()
+        f.addLink(-1, row = 0, start = 0, end = 4)
+        f.press(column = 0)
+        f.cache.codeWords[10] = 'Z'.code
+        f.cache.hyperlinkIds[10] = 0
+        f.release(column = 3)
+        assertEquals(listOf(-1), f.opened)
+    }
+
+    @Test
+    fun `discovered same URL at another position range or target cancels activation`() {
+        // Same URL elsewhere on the same row while the pointer moves there.
+        val position = DiscoveredOccurrenceFixture()
+        position.addLink(-1, row = 0, start = 0, end = 4)
+        position.press(column = 1)
+        position.addLink(-2, row = 0, start = 5, end = 9, uri = position.uri, sourceRange = position.sourceRange)
+        position.release(column = 6)
+        assertTrue(position.opened.isEmpty(), "another same-URL occurrence must not inherit the press")
+
+        // Same URL in another row.
+        val row = DiscoveredOccurrenceFixture()
+        row.addLink(-1, row = 0, start = 0, end = 4)
+        row.press(column = 1)
+        row.clearLink(-1, row = 0, start = 0, end = 4)
+        row.addLink(-2, row = 1, start = 0, end = 4, uri = row.uri, sourceRange = row.sourceRange)
+        row.release(column = 1, row = 1)
+        assertTrue(row.opened.isEmpty())
+        row.release(column = 1, row = 0)
+        assertTrue(row.opened.isEmpty())
+
+        // Range changed at the same position.
+        val range = DiscoveredOccurrenceFixture()
+        range.addLink(-1, row = 0, start = 0, end = 4)
+        range.press(column = 1)
+        range.clearLink(-1, row = 0, start = 0, end = 4)
+        range.addLink(-2, row = 0, start = 0, end = 5, uri = range.uri, sourceRange = range.sourceRange)
+        range.release(column = 1)
+        assertTrue(range.opened.isEmpty())
+
+        // Same cells and URL but a changed logical source range.
+        val source = DiscoveredOccurrenceFixture()
+        source.addLink(-1, row = 0, start = 0, end = 4)
+        source.press(column = 1)
+        source.updateOccurrence(
+            -1,
+            TerminalHyperlinkOccurrence(
+                uri = source.uri,
+                sourceRange =
+                    SwingHyperlinkTextRange(
+                        SwingHyperlinkTextPosition(1, 0),
+                        SwingHyperlinkTextPosition(1, 4),
+                    ),
+            ),
+        )
+        source.release(column = 1)
+        assertTrue(source.opened.isEmpty())
+
+        // Target URI changed.
+        val uri = DiscoveredOccurrenceFixture()
+        uri.addLink(-1, row = 0, start = 0, end = 4)
+        uri.press(column = 1)
+        uri.updateOccurrence(
+            -1,
+            TerminalHyperlinkOccurrence(uri = "https://example.com/other", sourceRange = uri.sourceRange),
+        )
+        uri.release(column = 1)
+        assertTrue(uri.opened.isEmpty())
+
+        // URI-less actions only match the same action identity.
+        val actionA = object : SwingHyperlinkAction {
+            override fun open(): Boolean = true
+        }
+        val actionB = object : SwingHyperlinkAction {
+            override fun open(): Boolean = true
+        }
+        val actionFixture = DiscoveredOccurrenceFixture(uri = null)
+        actionFixture.addLink(-1, row = 0, start = 0, end = 4, occurrenceAction = actionA)
+        actionFixture.press(column = 1)
+        actionFixture.updateOccurrence(
+            -1,
+            TerminalHyperlinkOccurrence(uri = null, action = actionB, sourceRange = actionFixture.sourceRange),
+        )
+        actionFixture.release(column = 1)
+        assertTrue(actionFixture.opened.isEmpty())
+
+        val sameAction = DiscoveredOccurrenceFixture(uri = null)
+        sameAction.addLink(-1, row = 0, start = 0, end = 4, occurrenceAction = actionA)
+        sameAction.press(column = 1)
+        sameAction.updateOccurrence(
+            -1,
+            TerminalHyperlinkOccurrence(uri = null, action = actionA, sourceRange = sameAction.sourceRange),
+        )
+        sameAction.release(column = 1)
+        assertEquals(listOf(-1), sameAction.opened)
+    }
+
+    @Test
+    fun `discovered line replacement link cell edit binding switch and rebind cancel activation`() {
+        val lineReplaced = DiscoveredOccurrenceFixture()
+        lineReplaced.addLink(-1, row = 0, start = 0, end = 4)
+        lineReplaced.press(column = 1)
+        lineReplaced.cache.lineIds[0] = 999L
+        lineReplaced.release(column = 1)
+        assertTrue(lineReplaced.opened.isEmpty())
+
+        val edited = DiscoveredOccurrenceFixture()
+        edited.addLink(-1, row = 0, start = 0, end = 4)
+        edited.press(column = 1)
+        edited.cache.codeWords[1] = 'X'.code
+        edited.release(column = 1)
+        assertTrue(edited.opened.isEmpty(), "content change inside the pressed occurrence cancels")
+
+        val outsideEdit = DiscoveredOccurrenceFixture()
+        outsideEdit.addLink(-1, row = 0, start = 0, end = 4)
+        outsideEdit.press(column = 1)
+        outsideEdit.cache.codeWords[6] = 'Y'.code
+        outsideEdit.release(column = 1)
+        assertEquals(listOf(-1), outsideEdit.opened, "edits outside the occurrence remain allowed")
+
+        val rebound = DiscoveredOccurrenceFixture()
+        rebound.addLink(-1, row = 0, start = 0, end = 4)
+        rebound.press(column = 1)
+        rebound.binding = Any()
+        rebound.release(column = 1)
+        assertTrue(rebound.opened.isEmpty(), "binding identity change cancels activation")
+    }
+
+    @Test
+    fun `discovered scroll follows the same absolute occurrence and rejects a different position`() {
+        val f = DiscoveredScrollFixture()
+        f.addOccurrence(
+            -1,
+            uri = "https://example.com/scroll",
+            sourceRange =
+                SwingHyperlinkTextRange(
+                    SwingHyperlinkTextPosition(2, 0),
+                    SwingHyperlinkTextPosition(2, 4),
+                ),
+        )
+        f.addOccurrence(
+            -2,
+            uri = "https://example.com/scroll",
+            sourceRange =
+                SwingHyperlinkTextRange(
+                    SwingHyperlinkTextPosition(2, 0),
+                    SwingHyperlinkTextPosition(2, 4),
+                ),
+        )
+        // top(abs) = historySize - scrollbackOffset; link lives at absolute row 2.
+        f.load(historySize = 2, scrollbackOffset = 0, lineIds = longArrayOf(102L, 103L), links = arrayOf(LinkSpec(0, 0, 4, -1)))
+        f.press(column = 1, row = 0)
+        // Scroll back one line so the same absolute row 2 appears at viewport row 1 with a new ID.
+        f.load(historySize = 2, scrollbackOffset = 1, lineIds = longArrayOf(101L, 102L), links = arrayOf(LinkSpec(1, 0, 4, -2)))
+        f.release(column = 1, row = 1)
+        assertEquals(listOf(-2), f.opened, "scrolling to the same occurrence location still opens")
+
+        val different = DiscoveredScrollFixture()
+        different.addOccurrence(-1, uri = "https://example.com/scroll", sourceRange = null)
+        different.addOccurrence(-2, uri = "https://example.com/scroll", sourceRange = null)
+        different.load(historySize = 2, scrollbackOffset = 0, lineIds = longArrayOf(102L, 103L), links = arrayOf(LinkSpec(0, 0, 4, -1)))
+        different.press(column = 1, row = 0)
+        // Move an equal-URL occurrence to absolute row 3; the pointer no longer hits the pressed location.
+        different.load(historySize = 2, scrollbackOffset = 0, lineIds = longArrayOf(102L, 103L), links = arrayOf(LinkSpec(1, 0, 4, -2)))
+        different.release(column = 1, row = 1)
+        assertTrue(different.opened.isEmpty(), "another equal-URL location after scrolling must not open")
+    }
+
+    private class DiscoveredOccurrenceFixture(
+        val uri: String? = "https://example.com/x",
+    ) {
+        val cache = TerminalRenderCache(10, 2)
+        val opened = ArrayList<Int>()
+        val actions = HashMap<Int, () -> Boolean>()
+        val occurrences = HashMap<Int, TerminalHyperlinkOccurrence>()
+        var binding: Any? = Any()
+        val sourceRange =
+            SwingHyperlinkTextRange(
+                SwingHyperlinkTextPosition(0, 0),
+                SwingHyperlinkTextPosition(0, 4),
+            )
+        private val host =
+            FakeHyperlinkHost(
+                cache,
+                null,
+                SwingHostServices(),
+                actions,
+                SwingHyperlinkActivation.DIRECT,
+                occurrenceProvider = { id -> occurrences[id] },
+                bindingProvider = { binding },
+            )
+        val controller = TerminalHyperlinkController(host)
+        private val component = JButton()
+
+        init {
+            cache.lineIds[0] = 101L
+            cache.lineIds[1] = 202L
+            cache.lineGenerations.fill(5L)
+        }
+
+        fun addLink(
+            id: Int,
+            row: Int,
+            start: Int,
+            end: Int,
+            uri: String? = this.uri,
+            sourceRange: SwingHyperlinkTextRange? = this.sourceRange,
+            occurrenceAction: SwingHyperlinkAction? = null,
+        ) {
+            val offset = cache.rowOffset(row)
+            for (column in start until end) cache.hyperlinkIds[offset + column] = id
+            occurrences[id] = TerminalHyperlinkOccurrence(uri = uri, action = occurrenceAction, sourceRange = sourceRange)
+            actions[id] = {
+                opened += id
+                true
+            }
+        }
+
+        fun clearLink(
+            id: Int,
+            row: Int,
+            start: Int,
+            end: Int,
+        ) {
+            val offset = cache.rowOffset(row)
+            for (column in start until end) {
+                if (cache.hyperlinkIds[offset + column] == id) cache.hyperlinkIds[offset + column] = 0
+            }
+            occurrences.remove(id)
+            actions.remove(id)
+        }
+
+        fun updateOccurrence(
+            id: Int,
+            occurrence: TerminalHyperlinkOccurrence,
+        ) {
+            occurrences[id] = occurrence
+        }
+
+        private fun event(
+            kind: Int,
+            column: Int,
+            row: Int,
+        ) = MouseEvent(component, kind, 0L, 0, column * 10 + 1, row * 20 + 1, 1, false, MouseEvent.BUTTON1)
+
+        fun press(
+            column: Int,
+            row: Int = 0,
+        ): Boolean = controller.handleMousePressed(event(MouseEvent.MOUSE_PRESSED, column, row))
+
+        fun release(
+            column: Int,
+            row: Int = 0,
+        ): Boolean = controller.handleMouseReleased(event(MouseEvent.MOUSE_RELEASED, column, row))
+    }
+
+    private data class LinkSpec(
+        val row: Int,
+        val start: Int,
+        val end: Int,
+        val id: Int,
+    )
+
+    private class DiscoveredScrollFixture {
+        val cache = TerminalRenderCache(8, 2)
+        val opened = ArrayList<Int>()
+        val actions = HashMap<Int, () -> Boolean>()
+        val occurrences = HashMap<Int, TerminalHyperlinkOccurrence>()
+        var binding: Any? = Any()
+        private var generation = 0L
+        private val host =
+            FakeHyperlinkHost(
+                cache,
+                null,
+                SwingHostServices(),
+                actions,
+                SwingHyperlinkActivation.DIRECT,
+                occurrenceProvider = { id -> occurrences[id] },
+                bindingProvider = { binding },
+            )
+        val controller = TerminalHyperlinkController(host)
+        private val component = JButton()
+
+        fun addOccurrence(
+            id: Int,
+            uri: String?,
+            sourceRange: SwingHyperlinkTextRange?,
+        ) {
+            occurrences[id] = TerminalHyperlinkOccurrence(uri = uri, sourceRange = sourceRange)
+            actions[id] = {
+                opened += id
+                true
+            }
+        }
+
+        fun load(
+            historySize: Int,
+            scrollbackOffset: Int,
+            lineIds: LongArray,
+            links: Array<LinkSpec>,
+        ) {
+            val columns = cache.columns
+            val rows = cache.rows
+            val hyperlinkIds = IntArray(columns * rows)
+            for (link in links) {
+                val offset = link.row * columns
+                for (column in link.start until link.end) hyperlinkIds[offset + column] = link.id
+            }
+            val frame =
+                ScrollFrame(
+                    columns = columns,
+                    rows = rows,
+                    historySize = historySize,
+                    scrollbackOffset = scrollbackOffset,
+                    lineIds = lineIds.copyOf(),
+                    hyperlinkIds = hyperlinkIds,
+                    generation = ++generation,
+                )
+            cache.updateFrom(
+                object : TerminalRenderFrameReader {
+                    override fun readRenderFrame(consumer: TerminalRenderFrameConsumer) = consumer.accept(frame)
+
+                    override fun readRenderFrame(
+                        scrollbackOffset: Int,
+                        consumer: TerminalRenderFrameConsumer,
+                    ) = consumer.accept(frame)
+
+                    override fun readRenderFrame(
+                        scrollbackOffset: Int,
+                        viewportRows: Int,
+                        consumer: TerminalRenderFrameConsumer,
+                    ) = consumer.accept(frame)
+                },
+            )
+            controller.refreshHyperlinkHover()
+        }
+
+        private fun event(
+            kind: Int,
+            column: Int,
+            row: Int,
+        ) = MouseEvent(component, kind, 0L, 0, column * 10 + 1, row * 20 + 1, 1, false, MouseEvent.BUTTON1)
+
+        fun press(
+            column: Int,
+            row: Int,
+        ): Boolean = controller.handleMousePressed(event(MouseEvent.MOUSE_PRESSED, column, row))
+
+        fun release(
+            column: Int,
+            row: Int,
+        ): Boolean = controller.handleMouseReleased(event(MouseEvent.MOUSE_RELEASED, column, row))
+    }
+
+    private class ScrollFrame(
+        override val columns: Int,
+        override val rows: Int,
+        override val historySize: Int,
+        override val scrollbackOffset: Int,
+        val lineIds: LongArray,
+        val hyperlinkIds: IntArray,
+        private val generation: Long,
+    ) : TerminalRenderFrame {
+        override val frameGeneration: Long = generation
+        override val structureGeneration: Long = generation
+        override val historyContentGeneration: Long = 1L
+        override val activeBuffer: TerminalRenderBufferKind = TerminalRenderBufferKind.PRIMARY
+        override val bufferPhase: Long = 1L
+        override val cursor: TerminalRenderCursor =
+            TerminalRenderCursor(
+                column = 0,
+                row = 0,
+                visible = false,
+                blinking = false,
+                shape = TerminalRenderCursorShape.BLOCK,
+                generation = 1L,
+            )
+
+        override fun lineGeneration(row: Int): Long = 5L
+
+        override fun lineId(row: Int): Long = lineIds[row]
+
+        override fun lineWrapped(row: Int): Boolean = false
+
+        override fun copyLine(
+            row: Int,
+            codeWords: IntArray,
+            codeOffset: Int,
+            attrWords: LongArray,
+            attrOffset: Int,
+            flags: IntArray,
+            flagOffset: Int,
+            extraAttrWords: LongArray?,
+            extraAttrOffset: Int,
+            hyperlinkIds: IntArray?,
+            hyperlinkOffset: Int,
+            clusterSink: TerminalRenderClusterSink?,
+            clusterDataSink: TerminalRenderClusterDataSink?,
+        ) {
+            val sourceOffset = row * columns
+            for (column in 0 until columns) {
+                val destination = sourceOffset + column
+                codeWords[codeOffset + column] = 'A'.code
+                attrWords[attrOffset + column] = TerminalRenderAttrs.DEFAULT
+                flags[flagOffset + column] = TerminalRenderCellFlags.CODEPOINT
+                extraAttrWords?.set(extraAttrOffset + column, TerminalRenderExtraAttrs.DEFAULT)
+                hyperlinkIds?.set(hyperlinkOffset + column, this.hyperlinkIds[sourceOffset + column])
+            }
+        }
+    }
+
     private class FakeHyperlinkHost(
         override val renderCache: TerminalRenderCache,
         private val session: TerminalSession?,
         private val hostServices: SwingHostServices,
         private val discoveredActions: Map<Int, () -> Boolean> = emptyMap(),
         private val activation: SwingHyperlinkActivation = SwingHyperlinkActivation.MODIFIER,
+        private val occurrenceProvider: ((Int) -> TerminalHyperlinkOccurrence?)? = null,
+        private val bindingProvider: (() -> Any?)? = null,
     ) : TerminalHyperlinkHost {
         override var cursor: Cursor = Cursor.getDefaultCursor()
 
         override fun hyperlinkActivation(hyperlinkId: Int) = activation
+
+        override fun hyperlinkOccurrence(hyperlinkId: Int): TerminalHyperlinkOccurrence? {
+            occurrenceProvider?.let { return it(hyperlinkId) }
+            if (hyperlinkId > 0) {
+                return session?.hyperlinkUri(hyperlinkId)?.let { TerminalHyperlinkOccurrence(uri = it) }
+            }
+            return null
+        }
+
+        override fun bindingIdentity(): Any? = bindingProvider?.invoke()
 
         var repaints = 0
         val repaintSpans = mutableListOf<RepaintSpan>()
@@ -1085,7 +1539,7 @@ class TerminalHyperlinkControllerTest {
             kind: Int,
             column: Int = 0,
         ) = MouseEvent(component, kind, 0L, 0, column * 10 + 1, 1, 1, false, MouseEvent.BUTTON1)
-        assertFalse(controller.handleMousePressed(mouse(MouseEvent.MOUSE_PRESSED)))
+        assertTrue(controller.handleMousePressed(mouse(MouseEvent.MOUSE_PRESSED)), "DIRECT unmodified press takes over")
         assertTrue(opened.isEmpty(), "Press must not navigate")
         assertTrue(controller.handleMouseReleased(mouse(MouseEvent.MOUSE_RELEASED)))
         assertEquals(listOf(-1), opened)

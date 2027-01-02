@@ -58,10 +58,32 @@ internal class SwingTerminalHyperlinkLifecycleFixture(
     private var mouseReportingEnabled = true
     private var osc8Activation = SwingHyperlinkActivation.MODIFIER
     private val shellState = TerminalShellIntegrationState()
+    private val connector =
+        object : TerminalConnector {
+            override fun start(listener: TerminalConnectorListener) = Unit
+
+            override fun write(
+                bytes: ByteArray,
+                offset: Int,
+                length: Int,
+            ) {
+                synchronized(inputWrites) {
+                    inputWrites += bytes.decodeToString(offset, offset + length)
+                }
+            }
+
+            override fun resize(
+                columns: Int,
+                rows: Int,
+            ) = Unit
+
+            override fun close() = Unit
+        }
+    private val inputWrites = ArrayList<String>()
     private val session =
         TerminalSession.create(
             terminal = TerminalBuffers.create(width = 40, height = 2, maxHistory = 10),
-            connector = NoOpConnector,
+            connector = connector,
             hostPolicy = hostPolicy,
             workerDispatcher = worker,
             ioDispatcher = worker,
@@ -197,6 +219,53 @@ internal class SwingTerminalHyperlinkLifecycleFixture(
                 terminal.dispatchEvent(MouseEvent(terminal, eventId, 0L, modifiers, 1, 1, 1, 1, 1, false, MouseEvent.BUTTON1))
             }
         }
+
+    fun mousePress(
+        x: Int,
+        y: Int = 1,
+        modifiers: Int = 0,
+    ) = onEdt {
+        terminal.dispatchEvent(MouseEvent(terminal, MouseEvent.MOUSE_PRESSED, 0L, modifiers, x, y, 1, 1, 1, false, MouseEvent.BUTTON1))
+    }
+
+    fun mouseDrag(
+        x: Int,
+        y: Int = 1,
+        modifiers: Int = java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+    ) = onEdt {
+        terminal.dispatchEvent(MouseEvent(terminal, MouseEvent.MOUSE_DRAGGED, 0L, modifiers, x, y, 0, 0, 0, false, MouseEvent.NOBUTTON))
+    }
+
+    fun mouseRelease(
+        x: Int,
+        y: Int = 1,
+        modifiers: Int = 0,
+    ) = onEdt {
+        terminal.dispatchEvent(MouseEvent(terminal, MouseEvent.MOUSE_RELEASED, 0L, modifiers, x, y, 1, 1, 1, false, MouseEvent.BUTTON1))
+    }
+
+    fun clickAt(
+        x: Int,
+        y: Int,
+        modifiers: Int = 0,
+    ) {
+        mousePress(x, y, modifiers)
+        mouseRelease(x, y, modifiers)
+    }
+
+    fun height(): Int = onEdt { terminal.height }
+
+    fun selectedText(): String? = onEdt { terminal.selectedText() }
+
+    fun hoveredHyperlinkId(): Int = onEdt { terminal.hoveredHyperlinkIdForTest }
+
+    fun clearInputWrites() {
+        synchronized(inputWrites) { inputWrites.clear() }
+    }
+
+    fun inputWrites(): List<String> = synchronized(inputWrites) { inputWrites.toList() }
+
+    fun appendOutput(text: String) = writeOutput(text)
 
     fun keyModifier(
         keyCode: Int,
@@ -356,23 +425,6 @@ internal class SwingTerminalHyperlinkLifecycleFixture(
         val detectorCalls: Int,
         val contentGeneration: Long,
     )
-
-    private object NoOpConnector : TerminalConnector {
-        override fun start(listener: TerminalConnectorListener) = Unit
-
-        override fun write(
-            bytes: ByteArray,
-            offset: Int,
-            length: Int,
-        ) = Unit
-
-        override fun resize(
-            columns: Int,
-            rows: Int,
-        ) = Unit
-
-        override fun close() = Unit
-    }
 
     companion object {
         const val URL = "https://example.com/lifecycle"

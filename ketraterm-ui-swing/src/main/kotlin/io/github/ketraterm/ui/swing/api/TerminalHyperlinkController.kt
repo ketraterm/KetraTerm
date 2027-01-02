@@ -24,6 +24,12 @@ import java.awt.Cursor
 import java.awt.event.MouseEvent
 import javax.swing.SwingUtilities
 
+internal data class TerminalHyperlinkOccurrence(
+    val uri: String?,
+    val action: SwingHyperlinkAction? = null,
+    val sourceRange: SwingHyperlinkTextRange? = null,
+)
+
 internal interface TerminalHyperlinkHost {
     val renderCache: TerminalRenderCache
     var cursor: Cursor
@@ -64,6 +70,12 @@ internal interface TerminalHyperlinkHost {
         startColumn: Int,
         endColumn: Int,
     ) = Unit
+
+    /** Resolved target/range identity of the occurrence currently addressed by [hyperlinkId]. */
+    fun hyperlinkOccurrence(hyperlinkId: Int): TerminalHyperlinkOccurrence? = null
+
+    /** Current session binding identity, used to reject presses that survive a rebind. */
+    fun bindingIdentity(): Any? = null
 }
 
 internal class TerminalHyperlinkController(
@@ -90,13 +102,42 @@ internal class TerminalHyperlinkController(
     private var pointerY = 0
     private var controlDown = false
     private var pressedHyperlinkId = 0
+    private var pressedBinding: Any? = null
     private var pressedAbsoluteRow = 0L
     private var pressedColumn = 0
     private var pressedLineId = 0L
     private var pressedLineGeneration = 0L
     private var pressedHistoryGeneration = 0L
     private var pressedBuffer = TerminalRenderBufferKind.PRIMARY
+    private var pressedBufferPhase = 0L
+    private var pressedColumns = 0
+    private var pressedRows = 0
+    private var pressedOccurrence: TerminalHyperlinkOccurrence? = null
+    private var pressedOccurrenceCaptured = false
+    private var pressedSegments: List<PressedOccurrenceSegment> = emptyList()
+    private var pressedCells: List<PressedOccurrenceCell> = emptyList()
     private var hoverAction: SwingHyperlinkAction? = null
+    private var pressedStartsSelectionDrag = false
+
+    /** True when the last accepted press is a DIRECT unmodified graph link that should also arm a selection drag. */
+    val pressedHyperlinkStartsSelectionDrag: Boolean get() = pressedStartsSelectionDrag
+
+    private data class PressedOccurrenceSegment(
+        val absoluteRow: Long,
+        val startColumn: Int,
+        val endColumn: Int,
+        val lineId: Long,
+        val lineGeneration: Long,
+    )
+
+    private data class PressedOccurrenceCell(
+        val absoluteRow: Long,
+        val column: Int,
+        val codeWord: Int,
+        val flags: Int,
+        val attr: Long,
+        val extraAttr: Long,
+    )
 
     fun segmentRow(index: Int): Int = hover.row(index)
 
@@ -140,7 +181,7 @@ internal class TerminalHyperlinkController(
     fun handleMouseExited() = clearHyperlinkHover()
 
     fun handleMousePressed(event: MouseEvent): Boolean {
-        pressedHyperlinkId = 0
+        resetPressedLink()
         if (!SwingUtilities.isLeftMouseButton(event) ||
             event.clickCount != 1 ||
             (event.isShiftDown && !hyperlinkNavigationModifierDown(event))
@@ -154,41 +195,291 @@ internal class TerminalHyperlinkController(
             canActivate(hyperlinkId, controlDown)
         ) {
             pressedHyperlinkId = hyperlinkId
-            if (hyperlinkId > 0) {
-                val cache = host.renderCache
-                val cell = host.cellAt(event.x, event.y)
-                val row = unpackCellRow(cell)
-                pressedAbsoluteRow = cache.discardedCount + cache.historySize - cache.scrollbackOffset + row
-                pressedColumn = unpackCellColumn(cell)
-                pressedLineId = cache.lineIds[row]
-                pressedLineGeneration = cache.lineGenerations[row]
-                pressedHistoryGeneration = cache.historyContentGeneration
-                pressedBuffer = cache.activeBuffer
-            }
+            capturePressState(hyperlinkId, event)
+            val modified =
+                event.modifiersEx and
+                    (
+                        java.awt.event.InputEvent.SHIFT_DOWN_MASK or
+                            java.awt.event.InputEvent.CTRL_DOWN_MASK or
+                            java.awt.event.InputEvent.META_DOWN_MASK or
+                            java.awt.event.InputEvent.ALT_DOWN_MASK
+                    ) != 0
+            val directUnmodified = !modified && host.hyperlinkActivation(hyperlinkId) == SwingHyperlinkActivation.DIRECT
+            pressedStartsSelectionDrag = directUnmodified
+            // Direct unmodified links take over the press/release gesture even under mouse tracking;
+            // modifier clicks preserve the existing navigation-modifier policy.
+            return controlDown || directUnmodified
         }
         // Direct links still allow a selection drag. Modifier clicks preserve an existing selection.
-        return pressedHyperlinkId != 0 && hyperlinkNavigationModifierDown(event)
+        return false
+    }
+
+    private fun capturePressState(
+        hyperlinkId: Int,
+        event: MouseEvent,
+    ) {
+        val cache = host.renderCache
+        val cell = host.cellAt(event.x, event.y)
+        val row = unpackCellRow(cell)
+        val column = unpackCellColumn(cell)
+        val top = cache.discardedCount + cache.historySize - cache.scrollbackOffset
+        pressedBinding = host.bindingIdentity()
+        pressedAbsoluteRow = top + row
+        pressedColumn = column
+        pressedLineId = cache.lineIds.getOrElse(row) { 0L }
+        pressedLineGeneration = cache.lineGenerations.getOrElse(row) { 0L }
+        pressedHistoryGeneration = cache.historyContentGeneration
+        pressedBuffer = cache.activeBuffer
+        pressedBufferPhase = cache.bufferPhase
+        pressedColumns = cache.columns
+        pressedRows = cache.rows
+        val occurrence = host.hyperlinkOccurrence(hyperlinkId)
+        pressedOccurrence = occurrence
+        pressedOccurrenceCaptured = occurrence != null
+        if (occurrence != null) {
+            val segments = normalizedHoverSegments(cache, top)
+            if (segments.isNotEmpty()) {
+                pressedSegments = segments
+                pressedCells = captureOccurrenceCells(cache, segments)
+            } else {
+                // An occurrence without hover segments can still be validated by its pressed cell.
+                pressedSegments = emptyList()
+                pressedCells = emptyList()
+            }
+        } else {
+            pressedSegments = emptyList()
+            pressedCells = emptyList()
+        }
+    }
+
+    private fun normalizedHoverSegments(
+        cache: TerminalRenderCache,
+        top: Long,
+    ): List<PressedOccurrenceSegment> {
+        if (hover.hyperlinkId == NO_HYPERLINK_ID || hover.segmentCount <= 0) return emptyList()
+        val result = ArrayList<PressedOccurrenceSegment>(hover.segmentCount)
+        for (index in 0 until hover.segmentCount) {
+            val row = hover.row(index)
+            if (row !in 0 until cache.rows) return emptyList()
+            result +=
+                PressedOccurrenceSegment(
+                    absoluteRow = top + row,
+                    startColumn = hover.start(index),
+                    endColumn = hover.end(index),
+                    lineId = cache.lineIds.getOrElse(row) { 0L },
+                    lineGeneration = cache.lineGenerations.getOrElse(row) { 0L },
+                )
+        }
+        return result
+    }
+
+    private fun captureOccurrenceCells(
+        cache: TerminalRenderCache,
+        segments: List<PressedOccurrenceSegment>,
+    ): List<PressedOccurrenceCell> {
+        val result = ArrayList<PressedOccurrenceCell>()
+        val top = cache.discardedCount + cache.historySize - cache.scrollbackOffset
+        for (segment in segments) {
+            val row = (segment.absoluteRow - top).toInt()
+            if (row !in 0 until cache.rows) continue
+            val rowOffset = cache.rowOffset(row)
+            var column = segment.startColumn.coerceAtLeast(0)
+            val end = segment.endColumn.coerceAtMost(cache.columns)
+            while (column < end) {
+                val index = rowOffset + column
+                result +=
+                    PressedOccurrenceCell(
+                        absoluteRow = segment.absoluteRow,
+                        column = column,
+                        codeWord = cache.codeWords.getOrElse(index) { 0 },
+                        flags = cache.flags.getOrElse(index) { 0 },
+                        attr = cache.attrWords.getOrElse(index) { 0L },
+                        extraAttr = cache.extraAttrWords.getOrElse(index) { 0L },
+                    )
+                column++
+            }
+        }
+        return result
     }
 
     fun handleMouseDragged() {
-        pressedHyperlinkId = 0
+        resetPressedLink()
     }
 
     fun handleMouseReleased(event: MouseEvent): Boolean {
         val pressed = pressedHyperlinkId
-        pressedHyperlinkId = 0
-        if (!SwingUtilities.isLeftMouseButton(event) || pressed == 0) return false
-        controlDown = hyperlinkNavigationModifierDown(event)
-        updatePointerPosition(event.x, event.y)
-        if (hoveredHyperlinkId != pressed ||
-            (pressed > 0 && !pressedOsc8OccurrenceIsHovered()) ||
-            !canActivate(pressed, hyperlinkNavigationModifierDown(event)) ||
-            !host.openHyperlink(pressed, event)
+        if (!SwingUtilities.isLeftMouseButton(event) || pressed == 0) {
+            resetPressedLink()
+            return false
+        }
+        try {
+            controlDown = hyperlinkNavigationModifierDown(event)
+            updatePointerPosition(event.x, event.y)
+            val currentId = hoveredHyperlinkId
+            val modifier = controlDown
+            if (currentId == NO_HYPERLINK_ID) return false
+            if (pressedOccurrenceCaptured && pressedOccurrence != null) {
+                if (!matchesPressedOccurrence(currentId, pressedOccurrence!!)) {
+                    return false
+                }
+            } else {
+                if (currentId != pressed ||
+                    (pressed > 0 && !pressedOsc8OccurrenceIsHovered()) ||
+                    (pressed < 0 && currentId != pressed)
+                ) {
+                    return false
+                }
+            }
+            if (!canActivate(currentId, modifier)) return false
+            val opened =
+                if (pressedOccurrenceCaptured) {
+                    host.openHyperlink(currentId, event)
+                } else {
+                    host.openHyperlink(pressed, event)
+                }
+            if (!opened) {
+                return false
+            }
+            event.consume()
+            return true
+        } finally {
+            resetPressedLink()
+        }
+    }
+
+    /** Validates that the occurrence under the pointer is the same verified position, range and target. */
+    private fun matchesPressedOccurrence(
+        currentId: Int,
+        pressedOccurrence: TerminalHyperlinkOccurrence,
+    ): Boolean {
+        val currentOccurrence = host.hyperlinkOccurrence(currentId) ?: return false
+        if (!sameHyperlinkTarget(pressedOccurrence, currentOccurrence)) {
+            return false
+        }
+        if (pressedOccurrence.sourceRange != currentOccurrence.sourceRange) {
+            return false
+        }
+        if (pressedBinding != host.bindingIdentity()) {
+            return false
+        }
+        val cache = host.renderCache
+        if (cache.activeBuffer != pressedBuffer ||
+            cache.bufferPhase != pressedBufferPhase ||
+            cache.historyContentGeneration != pressedHistoryGeneration ||
+            cache.columns != pressedColumns ||
+            cache.rows != pressedRows
         ) {
             return false
         }
-        event.consume()
+        val top = cache.discardedCount + cache.historySize - cache.scrollbackOffset
+        val pressedRowLong = pressedAbsoluteRow - top
+        if (pressedRowLong !in 0 until cache.rows.toLong()) {
+            return false
+        }
+        val pressedRow = pressedRowLong.toInt()
+        if (pressedColumn !in 0 until cache.columns) return false
+        if (!sameLineIdentity(cache, pressedRow, pressedLineId, pressedLineGeneration)) {
+            return false
+        }
+        val currentSegments = normalizedHoverSegments(cache, top)
+        if (!segmentsMatch(pressedSegments, currentSegments)) {
+            return false
+        }
+        if (pressedSegments.isNotEmpty() &&
+            pressedSegments.none {
+                it.absoluteRow == pressedAbsoluteRow &&
+                    pressedColumn >= it.startColumn &&
+                    pressedColumn < it.endColumn
+            }
+        ) {
+            return false
+        }
+        for (cell in pressedCells) {
+            val rowLong = cell.absoluteRow - top
+            if (rowLong !in 0 until cache.rows.toLong()) {
+                return false
+            }
+            if (cell.column !in 0 until cache.columns) return false
+            val index = cache.rowOffset(rowLong.toInt()) + cell.column
+            if (cache.codeWords.getOrElse(index) { 0 } != cell.codeWord ||
+                cache.flags.getOrElse(index) { 0 } != cell.flags ||
+                cache.attrWords.getOrElse(index) { 0L } != cell.attr ||
+                cache.extraAttrWords.getOrElse(index) { 0L } != cell.extraAttr
+            ) {
+                return false
+            }
+        }
         return true
+    }
+
+
+    private fun sameHyperlinkTarget(
+        pressedOccurrence: TerminalHyperlinkOccurrence,
+        currentOccurrence: TerminalHyperlinkOccurrence,
+    ): Boolean {
+        return if (pressedOccurrence.uri != null || currentOccurrence.uri != null) {
+            pressedOccurrence.uri == currentOccurrence.uri
+        } else {
+            pressedOccurrence.action === currentOccurrence.action
+        }
+    }
+
+    private fun sameLineIdentity(
+        cache: TerminalRenderCache,
+        row: Int,
+        lineId: Long,
+        lineGeneration: Long,
+    ): Boolean {
+        val currentLineId = cache.lineIds.getOrElse(row) { 0L }
+        return if (lineId != 0L || currentLineId != 0L) {
+            lineId == currentLineId
+        } else {
+            cache.lineGenerations.getOrElse(row) { 0L } == lineGeneration
+        }
+    }
+
+    private fun segmentsMatch(
+        pressed: List<PressedOccurrenceSegment>,
+        current: List<PressedOccurrenceSegment>,
+    ): Boolean {
+        if (pressed.size != current.size) return false
+        for (index in pressed.indices) {
+            val a = pressed[index]
+            val b = current[index]
+            if (a.absoluteRow != b.absoluteRow ||
+                a.startColumn != b.startColumn ||
+                a.endColumn != b.endColumn
+            ) {
+                return false
+            }
+            val sameLine =
+                if (a.lineId != 0L || b.lineId != 0L) {
+                    a.lineId == b.lineId
+                } else {
+                    a.lineGeneration == b.lineGeneration
+                }
+            if (!sameLine) return false
+        }
+        return true
+    }
+
+    private fun resetPressedLink() {
+        pressedHyperlinkId = 0
+        pressedBinding = null
+        pressedAbsoluteRow = 0L
+        pressedColumn = 0
+        pressedLineId = 0L
+        pressedLineGeneration = 0L
+        pressedHistoryGeneration = 0L
+        pressedBuffer = TerminalRenderBufferKind.PRIMARY
+        pressedBufferPhase = 0L
+        pressedColumns = 0
+        pressedRows = 0
+        pressedOccurrence = null
+        pressedOccurrenceCaptured = false
+        pressedSegments = emptyList()
+        pressedCells = emptyList()
+        pressedStartsSelectionDrag = false
     }
 
     /** A shared OSC 8 ID cannot identify which displayed occurrence received the press. */
@@ -229,7 +520,8 @@ internal class TerminalHyperlinkController(
             pointerKnown = false
             controlDown = false
         }
-        pressedHyperlinkId = 0
+        // Frame/mode refresh while tracking keeps the pressed link gesture validation state.
+        if (forgetPointer) resetPressedLink()
         pendingHover.reset()
         applyHyperlinkHover(NO_HYPERLINK_ID)
     }
