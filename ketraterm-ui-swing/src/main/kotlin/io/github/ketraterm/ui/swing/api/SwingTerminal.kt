@@ -1319,8 +1319,87 @@ public open class SwingTerminal
                     inlineSuggestion = null,
                     inlineForeground = null,
                 )
+                paintStaleResizeRightRemainder(g, width, paintHeight, renderCache)
             } finally {
                 g.dispose()
+            }
+        }
+
+        internal fun paintStaleResizeRightRemainderForTest(
+            graphics: Graphics2D,
+            width: Int,
+            paintHeight: Int,
+            cache: TerminalRenderCache,
+        ) = paintStaleResizeRightRemainder(graphics, width, paintHeight, cache)
+
+        /**
+         * Continues the cached frame's per-row rightmost cell background into the
+         * component area exposed when the component widened before a new frame arrived.
+         * The old grid stays untouched; the bottom-right remainder reuses the last
+         * visible row's edge background. Runs in the stale frame's translated graphics
+         * coordinates so bottom anchoring matches the cached rows.
+         */
+        private fun paintStaleResizeRightRemainder(
+            g: Graphics2D,
+            width: Int,
+            paintHeight: Int,
+            cache: TerminalRenderCache,
+        ) {
+            val palette = cache.palette
+            val buffer = cache.activeBuffer
+            val paddingLeft = chrome.left(settings, buffer)
+            val paddingTop = chrome.top(settings, buffer)
+            val paddingBottom = chrome.bottom(settings, buffer)
+            val columns = cache.columns
+            val rows = cache.rows
+            val cellWidth = metrics.cellWidth
+            val cellHeight = metrics.cellHeight
+            val gridRight = paddingLeft + maxOf(0, columns) * maxOf(0, cellWidth)
+            val stripLeft = maxOf(gridRight, 0)
+            if (stripLeft >= width) return
+            val stripWidth = width - stripLeft
+            val pixels = TerminalDeviceGeometry()
+            pixels.update(g)
+
+            fun fillStrip(
+                y: Int,
+                height: Int,
+                argb: Int,
+            ) {
+                if (stripWidth <= 0 || height <= 0) return
+                g.color = Color(argb, true)
+                pixels.fillRect(g, stripLeft, y, stripWidth, height)
+            }
+
+            val attrWords = cache.attrWords
+            val validGrid = cache.hasFrame && columns > 0 && rows > 0 && cellWidth > 0 && cellHeight > 0
+            // Start from the palette default so translucent edge colors composite the same
+            // way as normal row backgrounds over the painter's clear.
+            fillStrip(0, paintHeight, palette.defaultBackground)
+            if (!validGrid) return
+
+            fun edgeBackground(row: Int): Int {
+                val index = row * columns + (columns - 1)
+                if (row !in 0 until rows || index !in attrWords.indices) return palette.defaultBackground
+                return SwingColors.background(palette, attrWords[index])
+            }
+
+            val gridTop = paddingTop
+            val gridClipBottom = maxOf(gridTop, paintHeight - paddingBottom)
+            var lastVisibleRowBackground = palette.defaultBackground
+            for (row in 0 until rows) {
+                val background = edgeBackground(row)
+                lastVisibleRowBackground = background
+                val rowTop = paddingTop + row * cellHeight
+                val visibleTop = maxOf(rowTop, gridTop)
+                val visibleBottom = minOf(rowTop + cellHeight, gridClipBottom, paintHeight)
+                if (visibleBottom > visibleTop) {
+                    fillStrip(visibleTop, visibleBottom - visibleTop, background)
+                }
+            }
+            val gridBottom = paddingTop + rows * cellHeight
+            if (gridBottom < paintHeight) {
+                fillStrip(gridBottom, paintHeight - gridBottom, lastVisibleRowBackground)
             }
         }
 

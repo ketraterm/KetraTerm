@@ -17,7 +17,10 @@ package io.github.ketraterm.ui.swing.api
 
 import io.github.ketraterm.core.TerminalBuffers
 import io.github.ketraterm.host.HostPolicy
+import io.github.ketraterm.render.api.TerminalRenderAttrs
+import io.github.ketraterm.render.api.TerminalRenderColorKind
 import io.github.ketraterm.render.api.TerminalRenderUnderline
+import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.session.TerminalSession
 import io.github.ketraterm.session.TerminalSessionState
 import io.github.ketraterm.transport.TerminalConnector
@@ -980,6 +983,502 @@ class SwingTerminalViewportResizeTest {
             assertTrue(nonBackground > 0, "primary top content stays at the top instead of bottom-anchored stale paint")
             f.view.selectAll()
             assertFalse(f.view.usesStaleAltResizePaintingForTest(), "selection never switches primary to alt stale paint")
+        }
+    }
+
+    @Test
+    fun `stale alt width growth continues each row rightmost background and preserves cached grid`() {
+        Fixture(4, 4).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(4, 4) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049h\u001B[1;1HAAAA\u001B[2;1HBBBB\u001B[3;1HCCCC\u001B[4;1HDDDD")
+            f.flush()
+            val expected =
+                edtCall {
+                    val cache = f.view.renderCacheForTest
+                    val palette = cache.palette
+                    val red = 0xFFCC3311.toInt()
+                    val other = 0xFF102030.toInt()
+                    val inverseFg = 0xFF22AA44.toInt()
+                    val redAttr =
+                        TerminalRenderAttrs.pack(
+                            backgroundKind = TerminalRenderColorKind.RGB,
+                            backgroundValue = red and 0xFFFFFF,
+                        )
+                    val otherAttr =
+                        TerminalRenderAttrs.pack(
+                            backgroundKind = TerminalRenderColorKind.RGB,
+                            backgroundValue = other and 0xFFFFFF,
+                        )
+                    val inverseAttr =
+                        TerminalRenderAttrs.pack(
+                            foregroundKind = TerminalRenderColorKind.RGB,
+                            foregroundValue = inverseFg and 0xFFFFFF,
+                            inverse = true,
+                        )
+                    val indexedAttr =
+                        TerminalRenderAttrs.pack(
+                            backgroundKind = TerminalRenderColorKind.INDEXED,
+                            backgroundValue = 4,
+                        )
+                    for (row in 0 until cache.rows) {
+                        val offset = cache.rowOffset(row)
+                        for (column in 0 until cache.columns) {
+                            cache.attrWords[offset + column] =
+                                when (row) {
+                                    0 -> TerminalRenderAttrs.DEFAULT
+                                    1 -> if (column == cache.columns - 1) redAttr else otherAttr
+                                    2 -> if (column == cache.columns - 1) inverseAttr else TerminalRenderAttrs.DEFAULT
+                                    else -> if (column == cache.columns - 1) indexedAttr else TerminalRenderAttrs.DEFAULT
+                                }
+                        }
+                    }
+                    arrayOf(
+                        palette.defaultBackground,
+                        palette.background(redAttr),
+                        palette.background(inverseAttr),
+                        palette.background(indexedAttr),
+                    )
+                }
+            assertEquals(expected[0], f.view.renderCacheForTest.palette.defaultBackground)
+            assertNotEquals(expected[0], expected[1])
+            assertNotEquals(expected[0], expected[2])
+            assertNotEquals(expected[0], expected[3])
+            val oldImage = edtCall { paint(f.view) }
+            val cellWidth = oldImage.width / 4
+            val cellHeight = oldImage.height / 4
+            f.resizeComponent(8, 6)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(4, f.view.renderCacheForTest.columns)
+            assertEquals(4, f.view.renderCacheForTest.rows)
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            val grown = edtCall { paint(f.view) }
+            assertEquals(8 * cellWidth, grown.width)
+            assertEquals(6 * cellHeight, grown.height)
+            for (y in 0 until oldImage.height) {
+                for (x in 0 until oldImage.width) {
+                    assertEquals(oldImage.getRGB(x, y), grown.getRGB(x, y), "cached grid pixel $x,$y")
+                }
+            }
+            for (row in 0 until 4) {
+                val y = row * cellHeight + cellHeight / 2
+                for (x in oldImage.width until grown.width) {
+                    assertEquals(expected[row], grown.getRGB(x, y), "row $row right strip x=$x")
+                }
+            }
+            val bottomY = 4 * cellHeight + cellHeight / 2
+            for (x in oldImage.width until grown.width) {
+                assertEquals(expected[3], grown.getRGB(x, bottomY), "bottom-right remainder x=$x")
+            }
+            // The below-grid remainder left of the cached grid edge is not repainted.
+            assertEquals(expected[0], grown.getRGB(0, bottomY), "bottom remainder left of strip")
+        }
+    }
+
+    @Test
+    fun `stale alt width growth with shrinking height keeps bottom anchor and per-row right edges`() {
+        Fixture(4, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(4, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049h\u001B[1;1HAAAA\u001B[2;1HBBBB\u001B[3;1HCCCC")
+            f.flush()
+            val expected =
+                edtCall {
+                    val cache = f.view.renderCacheForTest
+                    val rowAttrs =
+                        longArrayOf(
+                            TerminalRenderAttrs.DEFAULT,
+                            TerminalRenderAttrs.pack(
+                                backgroundKind = TerminalRenderColorKind.RGB,
+                                backgroundValue = 0xCC3311,
+                            ),
+                            TerminalRenderAttrs.pack(
+                                backgroundKind = TerminalRenderColorKind.INDEXED,
+                                backgroundValue = 4,
+                            ),
+                        )
+                    setRowEdgeAttributes(cache, rowAttrs)
+                    rowAttrs.map { cache.palette.background(it) }.toTypedArray()
+                }
+            val oldImage = edtCall { paint(f.view) }
+            val cellWidth = oldImage.width / 4
+            val cellHeight = oldImage.height / 3
+            f.resizeComponent(8, 2)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(4, f.view.renderCacheForTest.columns)
+            assertEquals(3, f.view.renderCacheForTest.rows)
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            val shrunk = edtCall { paint(f.view) }
+            assertEquals(8 * cellWidth, shrunk.width)
+            assertEquals(2 * cellHeight, shrunk.height)
+            for (y in 0 until shrunk.height) {
+                for (x in 0 until oldImage.width) {
+                    assertEquals(oldImage.getRGB(x, y + cellHeight), shrunk.getRGB(x, y), "bottom-anchored grid $x,$y")
+                }
+            }
+            for (row in 1..2) {
+                val y = (row - 1) * cellHeight + cellHeight / 2
+                for (x in oldImage.width until shrunk.width) {
+                    assertEquals(expected[row], shrunk.getRGB(x, y), "bottom-anchored row $row strip x=$x")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `stale alt width shrink clips the left edge without shifting or extending`() {
+        Fixture(8, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(8, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049h\u001B[1;1HABCDEFGH\u001B[2;1HIJKLMNOP\u001B[3;1HQrstuvwx")
+            f.flush()
+            val redAttr =
+                TerminalRenderAttrs.pack(
+                    backgroundKind = TerminalRenderColorKind.RGB,
+                    backgroundValue = 0xCC3311,
+                )
+            edtCall {
+                val cache = f.view.renderCacheForTest
+                setRowEdgeAttributes(cache, longArrayOf(redAttr, redAttr, redAttr))
+            }
+            val oldImage = edtCall { paint(f.view) }
+            val cellWidth = oldImage.width / 8
+            f.resizeComponent(4, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(8, f.view.renderCacheForTest.columns)
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            val narrow = edtCall { paint(f.view) }
+            assertEquals(4 * cellWidth, narrow.width)
+            assertEquals(oldImage.height, narrow.height)
+            for (y in 0 until narrow.height) {
+                for (x in 0 until narrow.width) {
+                    assertEquals(oldImage.getRGB(x, y), narrow.getRGB(x, y), "left-clipped grid pixel $x,$y")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `stale alt consecutive width growth keeps extending the same cached frame`() {
+        Fixture(4, 2).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(4, 2) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049h\u001B[1;1HAAAA\u001B[2;1HBBBB")
+            f.flush()
+            val expected =
+                edtCall {
+                    val cache = f.view.renderCacheForTest
+                    val attrs =
+                        longArrayOf(
+                            TerminalRenderAttrs.pack(
+                                backgroundKind = TerminalRenderColorKind.RGB,
+                                backgroundValue = 0xCC3311,
+                            ),
+                            TerminalRenderAttrs.pack(
+                                backgroundKind = TerminalRenderColorKind.RGB,
+                                backgroundValue = 0x11AA44,
+                            ),
+                        )
+                    setRowEdgeAttributes(cache, attrs)
+                    attrs.map { cache.palette.background(it) }.toTypedArray()
+                }
+            val oldImage = edtCall { paint(f.view) }
+            val cellWidth = oldImage.width / 4
+            val cellHeight = oldImage.height / 2
+            f.resizeComponent(8, 2)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            val firstGrow = edtCall { paint(f.view) }
+            assertEquals(8 * cellWidth, firstGrow.width)
+            for (row in 0..1) {
+                val y = row * cellHeight + cellHeight / 2
+                for (x in oldImage.width until firstGrow.width) {
+                    assertEquals(expected[row], firstGrow.getRGB(x, y), "first growth row $row x=$x")
+                }
+            }
+
+            f.resizeComponent(10, 2)
+            val due = f.scheduler.nextDue()
+            assertNotNull(due, "second resize must schedule a deadline")
+            f.clock.now = due!!
+            f.fireDeadline()
+            f.flush()
+            assertEquals(4, f.view.renderCacheForTest.columns)
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            val secondGrow = edtCall { paint(f.view) }
+            assertEquals(10 * cellWidth, secondGrow.width)
+            for (row in 0..1) {
+                val y = row * cellHeight + cellHeight / 2
+                for (x in oldImage.width until secondGrow.width) {
+                    assertEquals(expected[row], secondGrow.getRGB(x, y), "second growth row $row x=$x")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `interleaved stale alt paints keep each terminal's own row edge backgrounds`() {
+        Fixture(4, 2).use { first ->
+            Fixture(4, 2).use { second ->
+                first.bind()
+                first.flush()
+                first.connector.resizes.clear()
+                second.bind()
+                second.flush()
+                second.connector.resizes.clear()
+                first.feed("\u001B[?1049h\u001B[1;1HAAAA\u001B[2;1HBBBB")
+                first.flush()
+                second.feed("\u001B[?1049h\u001B[1;1HCCCC\u001B[2;1HDDDD")
+                second.flush()
+                val firstExpected =
+                    edtCall {
+                        val cache = first.view.renderCacheForTest
+                        val attrs =
+                            longArrayOf(
+                                TerminalRenderAttrs.pack(
+                                    backgroundKind = TerminalRenderColorKind.RGB,
+                                    backgroundValue = 0xCC3311,
+                                ),
+                                TerminalRenderAttrs.pack(
+                                    backgroundKind = TerminalRenderColorKind.INDEXED,
+                                    backgroundValue = 4,
+                                ),
+                            )
+                        setRowEdgeAttributes(cache, attrs)
+                        attrs.map { cache.palette.background(it) }.toTypedArray()
+                    }
+                val secondExpected =
+                    edtCall {
+                        val cache = second.view.renderCacheForTest
+                        val attrs =
+                            longArrayOf(
+                                TerminalRenderAttrs.pack(
+                                    backgroundKind = TerminalRenderColorKind.RGB,
+                                    backgroundValue = 0x11AA44,
+                                ),
+                                TerminalRenderAttrs.pack(
+                                    backgroundKind = TerminalRenderColorKind.RGB,
+                                    backgroundValue = 0x4455CC,
+                                ),
+                            )
+                        setRowEdgeAttributes(cache, attrs)
+                        attrs.map { cache.palette.background(it) }.toTypedArray()
+                    }
+                val oldFirst = edtCall { paint(first.view) }
+                val cellWidth = oldFirst.width / 4
+                val cellHeight = oldFirst.height / 2
+                for (fixture in listOf(first, second)) {
+                    fixture.resizeComponent(8, 2)
+                    fixture.clock.now = 180L
+                    fixture.fireDeadline()
+                    fixture.flush()
+                    assertTrue(fixture.view.usesStaleAltResizePaintingForTest())
+                }
+                val firstPaint1 = edtCall { paint(first.view) }
+                val secondPaint = edtCall { paint(second.view) }
+                val firstPaint2 = edtCall { paint(first.view) }
+                for (image in listOf(firstPaint1, firstPaint2)) {
+                    for (row in 0..1) {
+                        val y = row * cellHeight + cellHeight / 2
+                        for (x in oldFirst.width until image.width) {
+                            assertEquals(firstExpected[row], image.getRGB(x, y), "first row $row x=$x")
+                        }
+                    }
+                }
+                for (row in 0..1) {
+                    val y = row * cellHeight + cellHeight / 2
+                    for (x in oldFirst.width until secondPaint.width) {
+                        assertEquals(secondExpected[row], secondPaint.getRGB(x, y), "second row $row x=$x")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `primary resize does not use the stale horizontal continuation`() {
+        Fixture(4, 2).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(4, 2) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[1;1HAAAA\u001B[2;1HBBBB")
+            f.flush()
+            val expected =
+                edtCall {
+                    val cache = f.view.renderCacheForTest
+                    val attrs =
+                        longArrayOf(
+                            TerminalRenderAttrs.pack(
+                                backgroundKind = TerminalRenderColorKind.RGB,
+                                backgroundValue = 0xCC3311,
+                            ),
+                            TerminalRenderAttrs.pack(
+                                backgroundKind = TerminalRenderColorKind.INDEXED,
+                                backgroundValue = 4,
+                            ),
+                        )
+                    setRowEdgeAttributes(cache, attrs)
+                    arrayOf(
+                        cache.palette.defaultBackground,
+                        cache.palette.background(attrs[0]),
+                        cache.palette.background(attrs[1]),
+                    )
+                }
+            val oldImage = edtCall { paint(f.view) }
+            val cellWidth = oldImage.width / 4
+            val cellHeight = oldImage.height / 2
+            f.resizeComponent(8, 2)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertFalse(f.view.usesStaleAltResizePaintingForTest(), "primary must stay on the normal painter")
+            val grown = edtCall { paint(f.view) }
+            assertEquals(8 * cellWidth, grown.width)
+            for (row in 0..1) {
+                val y = row * cellHeight + cellHeight / 2
+                for (x in oldImage.width until grown.width) {
+                    assertEquals(
+                        expected[0],
+                        grown.getRGB(x, y),
+                        "primary row $row default remainder x=$x must not take row edge ${expected[row + 1]}",
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `stale alt width growth without valid edge data falls back to the palette default background`() {
+        Fixture(4, 2).use { f ->
+            val cellWidth = edtCall { f.view.preferredGridSize(1, 1).width }
+            val cellHeight = edtCall { f.view.preferredGridSize(1, 1).height }
+            val emptyFrame = TerminalRenderCache(4, 2)
+            assertFalse(emptyFrame.hasFrame)
+            val fallback = emptyFrame.palette.defaultBackground
+            val image = BufferedImage(4 * cellWidth, 2 * cellHeight, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                // hasFrame=false models an empty cached frame whose edge data cannot be resolved.
+                edtCall {
+                    f.view.paintStaleResizeRightRemainderForTest(
+                        graphics,
+                        width = 4 * cellWidth,
+                        paintHeight = 2 * cellHeight,
+                        cache = emptyFrame,
+                    )
+                }
+            } finally {
+                graphics.dispose()
+            }
+            val untouched = image.getRGB(4 * cellWidth - 1, 0)
+            // With no frame, the strip starts at the cached grid right edge and uses the default background.
+            // The helper only owns the exposed right strip; verify a wider target paints the fallback there.
+            val wide = BufferedImage(8 * cellWidth, 2 * cellHeight, BufferedImage.TYPE_INT_ARGB)
+            val wideGraphics = wide.createGraphics()
+            try {
+                edtCall {
+                    f.view.paintStaleResizeRightRemainderForTest(
+                        wideGraphics,
+                        width = wide.width,
+                        paintHeight = wide.height,
+                        cache = emptyFrame,
+                    )
+                }
+            } finally {
+                wideGraphics.dispose()
+            }
+            for (y in 0 until wide.height) {
+                for (x in 4 * cellWidth until wide.width) {
+                    assertEquals(fallback, wide.getRGB(x, y), "empty-frame fallback x=$x,y=$y")
+                }
+            }
+            assertEquals(0, untouched, "target width equal to old grid must not paint a strip")
+            assertEquals(0, wide.getRGB(0, 0), "left of the strip stays untouched")
+        }
+    }
+
+    @Test
+    fun `stale alt width growth from a solid TUI background shows no default background band`() {
+        Fixture(4, 4).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(4, 4) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049h\u001B[1;1HX")
+            f.flush()
+            val tuiBackground = 0xFF202830.toInt()
+            val paletteDefault =
+                edtCall {
+                    val cache = f.view.renderCacheForTest
+                    val attr =
+                        TerminalRenderAttrs.pack(
+                            backgroundKind = TerminalRenderColorKind.RGB,
+                            backgroundValue = tuiBackground and 0xFFFFFF,
+                        )
+                    for (row in 0 until cache.rows) {
+                        val offset = cache.rowOffset(row)
+                        for (column in 0 until cache.columns) {
+                            cache.attrWords[offset + column] = attr
+                            cache.codeWords[offset + column] = ' '.code
+                        }
+                    }
+                    cache.palette.defaultBackground
+                }
+            assertNotEquals(paletteDefault, tuiBackground)
+            val oldImage = edtCall { paint(f.view) }
+            val cellWidth = oldImage.width / 4
+            val cellHeight = oldImage.height / 4
+            // Simulate closing a side tool window: the component widens while the old frame stays cached.
+            f.resizeComponent(8, 4)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            val widened = edtCall { paint(f.view) }
+            assertEquals(8 * cellWidth, widened.width)
+            for (row in 0 until 4) {
+                val y = row * cellHeight + cellHeight / 2
+                assertEquals(
+                    tuiBackground,
+                    widened.getRGB(oldImage.width - 1, y),
+                    "cached grid right edge row $row",
+                )
+                for (x in oldImage.width until widened.width) {
+                    assertEquals(tuiBackground, widened.getRGB(x, y), "right continuation row $row x=$x")
+                    assertNotEquals(paletteDefault, widened.getRGB(x, y), "no default band row $row x=$x")
+                }
+            }
+        }
+    }
+
+    private fun setRowEdgeAttributes(
+        cache: TerminalRenderCache,
+        rowAttributes: LongArray,
+    ) {
+        for (row in 0 until cache.rows) {
+            val offset = cache.rowOffset(row)
+            val attr = rowAttributes.getOrElse(row) { TerminalRenderAttrs.DEFAULT }
+            for (column in 0 until cache.columns) {
+                cache.attrWords[offset + column] =
+                    if (column == cache.columns - 1) attr else TerminalRenderAttrs.DEFAULT
+            }
         }
     }
 
