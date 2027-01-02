@@ -18,7 +18,13 @@ package io.github.ketraterm.ui.swing.api
 import io.github.ketraterm.core.TerminalBuffers
 import io.github.ketraterm.host.HostPolicy
 import io.github.ketraterm.render.api.TerminalRenderAttrs
+import io.github.ketraterm.render.api.TerminalRenderBufferKind
+import io.github.ketraterm.render.api.TerminalRenderCellFlags
 import io.github.ketraterm.render.api.TerminalRenderColorKind
+import io.github.ketraterm.render.api.TerminalRenderCursor
+import io.github.ketraterm.render.api.TerminalRenderCursorShape
+import io.github.ketraterm.render.api.TerminalRenderExtraAttrs
+import io.github.ketraterm.render.api.TerminalRenderFrame
 import io.github.ketraterm.render.api.TerminalRenderUnderline
 import io.github.ketraterm.render.cache.TerminalRenderCache
 import io.github.ketraterm.session.TerminalSession
@@ -51,7 +57,7 @@ class SwingTerminalViewportResizeTest {
     private class FakeScheduler(
         private val clock: FakeClock,
     ) : ViewportResizeScheduler {
-        class Event(val due: Long, val action: Runnable) {
+        class Event(val due: Long, val delayMillis: Long, val action: Runnable) {
             @Volatile var cancelled: Boolean = false
         }
 
@@ -61,9 +67,11 @@ class SwingTerminalViewportResizeTest {
             delayMillis: Long,
             action: Runnable,
         ): ViewportResizeScheduledHandle {
-            val event = synchronized(events) { Event(clock.now + delayMillis, action).also { events += it } }
+            val event = synchronized(events) { Event(clock.now + delayMillis, delayMillis, action).also { events += it } }
             return ViewportResizeScheduledHandle { event.cancelled = true }
         }
+
+        fun events(): List<Event> = synchronized(events) { events.toList() }
 
         fun liveEvents(): List<Event> = synchronized(events) { events.filter { !it.cancelled } }
 
@@ -153,10 +161,28 @@ class SwingTerminalViewportResizeTest {
                 }
             }
 
-        fun bind(): MutableList<Throwable?> {
+        fun bind(target: TerminalSession = session): MutableList<Throwable?> {
             val completed = mutableListOf<Throwable?>()
-            edtCall { view.bind(session) { completed += it } }
+            edtCall { view.bind(target) { completed += it } }
             return completed
+        }
+
+        fun replacementSession(
+            columns: Int = 10,
+            rows: Int = 3,
+        ): TerminalSession {
+            val replacementConnector = FakeConnector()
+            return TerminalSession
+                .create(
+                    TerminalBuffers.create(columns, rows, maxHistory = 100),
+                    replacementConnector,
+                    workerDispatcher = dispatcher,
+                    ioDispatcher = dispatcher,
+                    cleanupDispatcher = dispatcher,
+                ).also {
+                    it.start(columns, rows)
+                    replacementConnector.resizes.clear()
+                }
         }
 
         fun flush() {
@@ -748,7 +774,7 @@ class SwingTerminalViewportResizeTest {
     }
 
     @Test
-    fun `resize temporary empty alternate frame is rejected past old wall clock bounds and legal clears install`() {
+    fun `resize temporary empty alternate frame is rejected and legal clears install`() {
         Fixture(10, 3).use { f ->
             edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
             val completed = f.bind()
@@ -774,24 +800,29 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertTrue(f.view.usesStaleAltResizePaintingForTest())
             assertFalse(f.view.renderCacheForTest.resizeCleared)
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest, "300ms from first rejected empty candidate")
 
-            // Advance beyond the removed 180/1500ms wall-clock guards and republish the empty candidate.
-            f.clock.now = 20_000L
+            // Republishing an empty candidate before the cap keeps the same deadline and old frame.
+            f.clock.now = 250L
             edtCall { f.session.requestRender(0) }
             f.flush()
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest, "repeated empty candidates do not reset the hold")
 
-            // Continuous resize also keeps the hold.
+            // Continuous resize before the cap also keeps the hold and its original deadline.
             f.resizeComponent(14, 3)
-            f.clock.now = 21_000L
+            f.clock.now = 430L
             f.fireDeadline()
             f.flush()
+            assertEquals(14 to 3, f.readGrid())
             assertEquals(10, f.view.renderCacheForTest.terminalColumns)
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest, "continued resize does not reset the hold")
 
-            // Application content clears resizeCleared and installs normally.
+            // Application content clears resizeCleared and installs normally before the cap.
             f.feed("B")
             f.flush()
             assertFalse(f.view.renderCacheForTest.activeBuffer == io.github.ketraterm.render.api.TerminalRenderBufferKind.PRIMARY)
@@ -800,15 +831,17 @@ class SwingTerminalViewportResizeTest {
             assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertFalse(f.view.usesStaleAltResizePaintingForTest())
             assertFalse(f.view.renderCacheForTest.resizeCleared)
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
             assertEquals(oldPhase, f.view.renderCacheForTest.bufferPhase)
 
-            // Explicit application clear is legal and must install as a normal empty screen.
+            // Explicit application clear is legal and must install as a normal empty screen immediately.
             f.feed("\u001B[2J")
             f.flush()
             assertTrue(f.view.renderCacheForTest.hasFrame)
             assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent())
             assertFalse(f.view.renderCacheForTest.resizeCleared)
             assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
             assertEquals(14, f.view.renderCacheForTest.terminalColumns)
         }
     }
@@ -929,6 +962,405 @@ class SwingTerminalViewportResizeTest {
             assertNotEquals(firstPhase, f.view.renderCacheForTest.bufferPhase)
             assertFalse(f.view.usesStaleAltResizePaintingForTest())
             assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+        }
+    }
+
+    @Test
+    fun `alt resize empty predicate requires resize evidence and ignores overscan rows`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-A")
+            f.flush()
+            val current = f.view.renderCacheForTest
+            val phase = current.bufferPhase
+            val sequence = current.resizeSequence
+            assertTrue(current.hasRetainableVisibleContent())
+            val sameGridClear = emptyAltFrameCache(10, 3, sequence, cleared = false, phase = phase)
+            assertFalse(f.view.shouldRejectAltResizeEmptyCandidateForTest(sameGridClear))
+            val newerSequence = emptyAltFrameCache(10, 3, sequence + 1, cleared = false, phase = phase)
+            assertTrue(f.view.shouldRejectAltResizeEmptyCandidateForTest(newerSequence))
+            val changedGrid = emptyAltFrameCache(12, 3, sequence, cleared = false, phase = phase)
+            assertTrue(f.view.shouldRejectAltResizeEmptyCandidateForTest(changedGrid))
+            val cleared = emptyAltFrameCache(10, 3, sequence, cleared = true, phase = phase)
+            assertTrue(f.view.shouldRejectAltResizeEmptyCandidateForTest(cleared))
+            val overscanOnly =
+                emptyAltFrameCache(
+                    columns = 10,
+                    rows = 4,
+                    sequence = sequence,
+                    cleared = false,
+                    terminalColumns = 10,
+                    terminalRows = 3,
+                    phase = phase,
+                )
+            assertFalse(
+                f.view.shouldRejectAltResizeEmptyCandidateForTest(overscanOnly),
+                "overscan render rows must not count as a terminal grid resize",
+            )
+            val invalidGeometry =
+                emptyAltFrameCache(
+                    columns = 10,
+                    rows = 3,
+                    sequence = sequence,
+                    cleared = false,
+                    terminalColumns = 0,
+                    terminalRows = 0,
+                    phase = phase,
+                )
+            assertFalse(f.view.shouldRejectAltResizeEmptyCandidateForTest(invalidGeometry))
+        }
+    }
+
+    @Test
+    fun `resizeCleared false empty candidate with newer sequence and changed grid is rejected in both directions`() {
+        for ((initialColumns, targetColumns) in listOf(10 to 12, 14 to 10)) {
+            Fixture(initialColumns, 3).use { f ->
+                edtCall { f.view.size = f.view.preferredGridSize(initialColumns, 3) }
+                f.bind()
+                f.flush()
+                f.connector.resizes.clear()
+                f.feed("\u001B[?1049hALT-A")
+                f.flush()
+                val oldSequence = f.view.renderCacheForTest.resizeSequence
+                f.resizeComponent(targetColumns, 3)
+                f.clock.now = 180L
+                f.fireDeadline()
+                f.flush()
+                assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+                assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+                // An explicit erase clears resizeCleared without drawing content at the new grid.
+                f.feed("\u001B[2J")
+                f.flush()
+                var publishedCleared = true
+                var publishedSequence = -1L
+                var publishedColumns = -1
+                f.session.readPublishedFrame { published ->
+                    publishedCleared = published.resizeCleared
+                    publishedSequence = published.resizeSequence
+                    publishedColumns = published.terminalColumns
+                }
+                assertFalse(publishedCleared)
+                assertEquals(targetColumns, publishedColumns)
+                assertTrue(publishedSequence > oldSequence)
+
+                // resizeCleared=false empty candidates at the new sequence/grid stay held.
+                assertEquals(initialColumns, f.view.renderCacheForTest.terminalColumns)
+                assertEquals(3, f.view.renderCacheForTest.terminalRows)
+                assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+                assertTrue(f.view.usesStaleAltResizePaintingForTest())
+                assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+                assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+                // Content on the new grid accepts immediately and ends the hold.
+                f.feed("N")
+                f.flush()
+                assertEquals(targetColumns, f.view.renderCacheForTest.terminalColumns)
+                assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+                assertFalse(f.view.usesStaleAltResizePaintingForTest())
+                assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            }
+        }
+    }
+
+    @Test
+    fun `published and live paths both hold resizeCleared false empty candidates`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            f.feed("\u001B[?1049hALT-A")
+            f.flush()
+            f.resizeComponent(12, 3)
+            f.clock.now = 180L
+            f.fireDeadline()
+            f.flush()
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+
+            // Mutate screen state without requesting publication: only the live snapshot sees cleared=false.
+            val erase = "\u001B[2J".encodeToByteArray()
+            f.session.onBytes(erase, 0, erase.size)
+            f.flush()
+            var liveCleared = true
+            f.session.readRenderFrame { liveCleared = it.resizeCleared }
+            assertFalse(liveCleared)
+            edtCall { f.view.refreshRenderCacheForTest(live = true) }
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+            // Publishing the same cleared=false empty frame is rejected from the published path too.
+            edtCall { f.session.requestRender(0) }
+            f.flush()
+            var publishedCleared = true
+            var publishedColumns = -1
+            f.session.readPublishedFrame { published ->
+                publishedCleared = published.resizeCleared
+                publishedColumns = published.terminalColumns
+            }
+            assertFalse(publishedCleared)
+            assertEquals(12, publishedColumns)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.usesStaleAltResizePaintingForTest())
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+            f.feed("Z")
+            f.flush()
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+        }
+    }
+
+    @Test
+    fun `alt resize empty hold times out at 300ms installing the latest frame not old candidates`() {
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            assertEquals(480L, holdEvent.due)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+
+            // Repeated empty candidate before the cap keeps the original deadline.
+            f.clock.now = 250L
+            edtCall { f.session.requestRender(0) }
+            f.flush()
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+
+            // A later resize before the cap also keeps the original deadline and old frame.
+            f.clock.now = 260L
+            f.resizeComponent(14, 3)
+            f.clock.now = 440L
+            f.fireDeadline()
+            f.flush()
+            assertEquals(14 to 3, f.readGrid())
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            var latestSequence = -1L
+            var latestColumns = -1
+            f.session.readPublishedFrame { published ->
+                latestSequence = published.resizeSequence
+                latestColumns = published.terminalColumns
+            }
+            assertEquals(14, latestColumns)
+
+            // At the original deadline, re-read and install the latest empty frame.
+            f.clock.now = 480L
+            f.fireDeadline()
+            f.flush()
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertEquals(14, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertEquals(latestSequence, f.view.renderCacheForTest.resizeSequence)
+            assertTrue(holdEvent.cancelled)
+        }
+    }
+
+    @Test
+    fun `alt resize empty hold content candidate accepts immediately and cancels late timer`() {
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            f.clock.now = 300L
+            f.feed("B")
+            f.flush()
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(3, f.view.renderCacheForTest.terminalRows)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
+            val installedSequence = f.view.renderCacheForTest.resizeSequence
+            val installedColumns = f.view.renderCacheForTest.terminalColumns
+
+            f.clock.now = 1000L
+            edtCall { holdEvent.action.run() }
+            f.flush()
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(installedColumns, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(installedSequence, f.view.renderCacheForTest.resizeSequence)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+        }
+    }
+
+    @Test
+    fun `alt resize empty hold timer is cancelled by buffer switch and late callback is ignored`() {
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            f.clock.now = 300L
+            f.feed("\u001B[?1049lP")
+            f.flush()
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
+            assertEquals(TerminalRenderBufferKind.PRIMARY, f.view.renderCacheForTest.activeBuffer)
+            assertEquals(12, f.view.renderCacheForTest.terminalColumns)
+            val installedSequence = f.view.renderCacheForTest.resizeSequence
+            val installedColumns = f.view.renderCacheForTest.terminalColumns
+
+            f.clock.now = 1000L
+            edtCall { holdEvent.action.run() }
+            f.flush()
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(TerminalRenderBufferKind.PRIMARY, f.view.renderCacheForTest.activeBuffer)
+            assertEquals(installedColumns, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(installedSequence, f.view.renderCacheForTest.resizeSequence)
+        }
+    }
+
+    @Test
+    fun `late old sequence candidate cannot end resize hold or overwrite cached frame`() {
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            val current = f.view.renderCacheForTest
+            val oldSequence = current.resizeSequence
+            val phase = current.bufferPhase
+            val oldColumns = current.terminalColumns
+            val oldRows = current.terminalRows
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+
+            val staleContent =
+                emptyAltFrameCache(
+                    columns = oldColumns,
+                    rows = oldRows,
+                    sequence = oldSequence,
+                    cleared = false,
+                    terminalColumns = oldColumns,
+                    terminalRows = oldRows,
+                    phase = phase,
+                    hasText = true,
+                )
+            assertFalse(f.view.evaluateCandidateFrameForTest(staleContent, live = true))
+            assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+            assertFalse(holdEvent.cancelled)
+            assertEquals(oldColumns, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(oldRows, f.view.renderCacheForTest.terminalRows)
+            assertEquals(oldSequence, f.view.renderCacheForTest.resizeSequence)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+        }
+    }
+
+    @Test
+    fun `alt resize hold timer is cancelled by unbind dispose and session close`() {
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            edtCall { f.view.unbind() }
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
+            f.clock.now = 1000L
+            edtCall { holdEvent.action.run() }
+            f.flush()
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertFalse(f.view.renderCacheForTest.hasFrame)
+        }
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            edtCall { f.view.dispose() }
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
+            f.clock.now = 1000L
+            edtCall { holdEvent.action.run() }
+            f.flush()
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+        }
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            val close = FutureTask { f.session.close() }
+            thread(name = "alt-hold-close") { close.run() }
+            f.flush()
+            close.get(10, TimeUnit.SECONDS)
+            f.flush()
+            assertTrue(f.session.isClosed)
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertTrue(holdEvent.cancelled)
+            f.clock.now = 1000L
+            edtCall { holdEvent.action.run() }
+            f.flush()
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+        }
+    }
+
+    @Test
+    fun `alt resize hold timer is cancelled by rebind and late callback cannot affect replacement`() {
+        Fixture(10, 3).use { f ->
+            val holdEvent = startAltResizeHold(f)
+            val replacement = f.replacementSession(10, 3)
+            try {
+                val completed = f.bind(replacement)
+                f.flush()
+                assertEquals(listOf<Throwable?>(null), completed)
+                assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+                assertTrue(holdEvent.cancelled)
+                val activeBuffer = f.view.renderCacheForTest.activeBuffer
+                val columns = f.view.renderCacheForTest.terminalColumns
+                val sequence = f.view.renderCacheForTest.resizeSequence
+                f.clock.now = 1000L
+                edtCall { holdEvent.action.run() }
+                f.flush()
+                assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+                assertEquals(activeBuffer, f.view.renderCacheForTest.activeBuffer)
+                assertEquals(columns, f.view.renderCacheForTest.terminalColumns)
+                assertEquals(sequence, f.view.renderCacheForTest.resizeSequence)
+            } finally {
+                replacement.close()
+                f.dispatcher.scheduler.runCurrent()
+            }
+        }
+    }
+
+    @Test
+    fun `same grid image deletion and explicit clear install immediately without resize hold`() {
+        Fixture(10, 3).use { f ->
+            edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+            f.bind()
+            f.flush()
+            f.connector.resizes.clear()
+            edtCall { f.session.tryResizeViewport(10, 3, 0, 80, 64) }
+            f.flush()
+            f.feed("\u001B[?1049h")
+            f.flush()
+            f.feed("\u001b_Ga=T,i=7,f=24,s=1,v=1,C=1,c=2,r=2;/wAA\u001b\\\u001b[?25l")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            val sequence = f.view.renderCacheForTest.resizeSequence
+            val phase = f.view.renderCacheForTest.bufferPhase
+
+            f.feed("\u001b_Ga=d,d=I,i=7;\u001b\\")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
+            assertEquals(sequence, f.view.renderCacheForTest.resizeSequence)
+            assertEquals(phase, f.view.renderCacheForTest.bufferPhase)
+
+            f.feed("Q")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            f.feed("\u001B[2J")
+            f.flush()
+            assertTrue(f.view.renderCacheForTest.hasFrame)
+            assertFalse(f.view.renderCacheForTest.hasRetainableVisibleContent())
+            assertFalse(f.view.usesStaleAltResizePaintingForTest())
+            assertFalse(f.view.altResizeEmptyHoldActiveForTest)
+            assertEquals(10, f.view.renderCacheForTest.terminalColumns)
         }
     }
 
@@ -1466,6 +1898,101 @@ class SwingTerminalViewportResizeTest {
                 }
             }
         }
+    }
+
+    private fun startAltResizeHold(f: Fixture): FakeScheduler.Event {
+        edtCall { f.view.size = f.view.preferredGridSize(10, 3) }
+        f.bind()
+        f.flush()
+        f.connector.resizes.clear()
+        f.feed("\u001B[?1049hALT-A")
+        f.flush()
+        assertTrue(f.view.renderCacheForTest.hasRetainableVisibleContent())
+        f.resizeComponent(12, 3)
+        f.clock.now = 180L
+        f.fireDeadline()
+        f.flush()
+        assertTrue(f.view.altResizeEmptyHoldActiveForTest)
+        assertTrue(f.view.usesStaleAltResizePaintingForTest())
+        assertEquals(480L, f.view.altResizeEmptyHoldDeadlineForTest)
+        return f.scheduler.events().last { it.delayMillis == 300L && it.due == 480L }
+    }
+
+    private class EmptyAltFrame(
+        override val columns: Int,
+        override val rows: Int,
+        override val resizeSequence: Long,
+        override val resizeCleared: Boolean,
+        override val terminalColumns: Int = columns,
+        override val terminalRows: Int = rows,
+        override val bufferPhase: Long = 1L,
+        private val hasText: Boolean = false,
+    ) : TerminalRenderFrame {
+        override val frameGeneration: Long = 1L
+        override val structureGeneration: Long = 1L
+        override val activeBuffer: TerminalRenderBufferKind = TerminalRenderBufferKind.ALTERNATE
+        override val cursor: TerminalRenderCursor =
+            TerminalRenderCursor(
+                column = 0,
+                row = 0,
+                visible = false,
+                blinking = false,
+                shape = TerminalRenderCursorShape.BLOCK,
+                generation = 1L,
+            )
+
+        override fun lineGeneration(row: Int): Long = 1L
+
+        override fun lineWrapped(row: Int): Boolean = false
+
+        override fun copyLine(
+            row: Int,
+            codeWords: IntArray,
+            codeOffset: Int,
+            attrWords: LongArray,
+            attrOffset: Int,
+            flags: IntArray,
+            flagOffset: Int,
+            extraAttrWords: LongArray?,
+            extraAttrOffset: Int,
+            hyperlinkIds: IntArray?,
+            hyperlinkOffset: Int,
+            clusterSink: io.github.ketraterm.render.api.TerminalRenderClusterSink?,
+            clusterDataSink: io.github.ketraterm.render.api.TerminalRenderClusterDataSink?,
+        ) {
+            for (column in 0 until columns) {
+                val textCell = hasText && row == 0 && column == 0
+                codeWords[codeOffset + column] = if (textCell) 'X'.code else 0
+                attrWords[attrOffset + column] = TerminalRenderAttrs.DEFAULT
+                flags[flagOffset + column] = if (textCell) TerminalRenderCellFlags.CODEPOINT else TerminalRenderCellFlags.EMPTY
+                extraAttrWords?.set(extraAttrOffset + column, TerminalRenderExtraAttrs.DEFAULT)
+                hyperlinkIds?.set(hyperlinkOffset + column, 0)
+            }
+        }
+    }
+
+    private fun emptyAltFrameCache(
+        columns: Int,
+        rows: Int,
+        sequence: Long,
+        cleared: Boolean = false,
+        terminalColumns: Int = columns,
+        terminalRows: Int = rows,
+        phase: Long = 1L,
+        hasText: Boolean = false,
+    ): TerminalRenderCache {
+        val frame =
+            EmptyAltFrame(
+                columns = columns,
+                rows = rows,
+                resizeSequence = sequence,
+                resizeCleared = cleared,
+                terminalColumns = terminalColumns,
+                terminalRows = terminalRows,
+                bufferPhase = phase,
+                hasText = hasText,
+            )
+        return TerminalRenderCache(columns, rows).also { it.accept(frame) }
     }
 
     private fun setRowEdgeAttributes(

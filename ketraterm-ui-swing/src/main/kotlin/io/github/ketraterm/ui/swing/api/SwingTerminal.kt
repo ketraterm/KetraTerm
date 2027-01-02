@@ -33,6 +33,7 @@ import io.github.ketraterm.ui.swing.ViewportResizeClock
 import io.github.ketraterm.ui.swing.ViewportResizeCoalescer
 import io.github.ketraterm.ui.swing.ViewportResizeDeadlineKind
 import io.github.ketraterm.ui.swing.ViewportResizeRequestKind
+import io.github.ketraterm.ui.swing.ViewportResizeScheduledHandle
 import io.github.ketraterm.ui.swing.ViewportResizeScheduler
 import io.github.ketraterm.ui.swing.ViewportResizeTarget
 import io.github.ketraterm.ui.swing.ViewportResizeToken
@@ -437,6 +438,23 @@ public open class SwingTerminal
         internal val pendingViewportResizeTargetForTest: ViewportResizeTarget? get() = resizeCoalescer.pendingObservation?.target
         internal val pendingViewportRetryAtForTest: Long? get() = resizeCoalescer.retryScheduledAt
         internal fun usesStaleAltResizePaintingForTest(): Boolean = shouldPaintStaleAltResizeFrameOnEdt()
+        internal val altResizeEmptyHoldActiveForTest: Boolean get() = altResizeEmptyHoldToken != 0L
+        internal val altResizeEmptyHoldDeadlineForTest: Long?
+            get() = if (altResizeEmptyHoldToken != 0L) altResizeEmptyHoldDeadline else null
+        internal fun shouldRejectAltResizeEmptyCandidateForTest(
+            candidate: TerminalRenderCache,
+            allowExpiredToken: Long = 0L,
+        ): Boolean = shouldRejectAltResizeEmptyCandidateOnEdt(candidate, allowExpiredToken)
+        internal fun evaluateCandidateFrameForTest(
+            candidate: TerminalRenderCache,
+            live: Boolean = false,
+        ): Boolean =
+            evaluateCandidateFrameOnEdt(
+                candidate,
+                closed = false,
+                live = live,
+                allowExpiredAltResizeEmptyToken = 0L,
+            ) is CandidateFrameDecision.Accepted
 
         // EDT-owned outstanding requests prevent cached-size checks from losing a resize back to the installed size.
         private var pendingGeometryRequests = 0
@@ -459,6 +477,14 @@ public open class SwingTerminal
         private var lastInstalledFrameResizeSequence = 0L
         private var installedFrameBinding: Any? = null
         private var altResizeStaleHold = false
+        private var altResizeEmptyHoldToken = 0L
+        private var altResizeEmptyHoldGeneration = 0L
+        private var altResizeEmptyHoldBinding: Any? = null
+        private var altResizeEmptyHoldPhase = 0L
+        private var altResizeEmptyHoldSequence = 0L
+        private var altResizeEmptyHoldLive = false
+        private var altResizeEmptyHoldDeadline = 0L
+        private var altResizeEmptyHoldScheduled: ViewportResizeScheduledHandle? = null
 
         private enum class InitialBindState { NONE, AWAITING_POSITIVE_SIZE, PENDING, ACKNOWLEDGED }
 
@@ -1212,7 +1238,7 @@ public open class SwingTerminal
         private fun onComponentHiddenOnEdt() {
             if (disposed) return
             resizeCoalescer.detach()
-            altResizeStaleHold = false
+            endAltResizeEmptyHoldOnEdt()
         }
 
         private fun reattachResizeStateOnEdt() {
@@ -1255,7 +1281,7 @@ public open class SwingTerminal
         private fun clearResizeTrackingOnEdt() {
             resizeCoalescer.cancelPending()
             resizeCoalescer.cancelRetry()
-            altResizeStaleHold = false
+            endAltResizeEmptyHoldOnEdt()
             lastInstalledFrameResizeSequence = 0L
             installedFrameBinding = null
         }
@@ -2457,7 +2483,7 @@ public open class SwingTerminal
                     rejectionWaitingForOutstanding = false
                     automaticRetryDeadlineReady = false
                     automaticRetryDeadlineTarget = null
-                    altResizeStaleHold = false
+                    endAltResizeEmptyHoldOnEdt()
                     lastInstalledFrameResizeSequence = 0L
                     installedFrameBinding = null
                     glyphRendererBinding = session.attachGlyphRenderer()
@@ -5815,7 +5841,7 @@ public open class SwingTerminal
             lastResizedRows = target.rows
             lastResizedPixelWidth = target.pixelWidth
             lastResizedPixelHeight = target.pixelHeight
-            altResizeStaleHold = false
+            endAltResizeEmptyHoldOnEdt()
             geometryNeedsRecoveryRetry = false
             rejectionWaitingForOutstanding = false
             if (!initialBindCallbackDelivered) {
@@ -5891,33 +5917,48 @@ public open class SwingTerminal
         private fun evaluateCandidateFrameOnEdt(
             candidate: TerminalRenderCache,
             closed: Boolean,
+            live: Boolean = false,
+            allowExpiredAltResizeEmptyToken: Long = 0L,
         ): CandidateFrameDecision {
             if (!closed) {
                 if (shouldRejectStaleCandidateFrameOnEdt(candidate)) return CandidateFrameDecision.Rejected
                 val initialDecision = initialCandidateDecisionOnEdt(candidate)
-            if (initialDecision == 1) return CandidateFrameDecision.Rejected
-                if (shouldRejectAltResizeEmptyCandidateOnEdt(candidate)) {
+                if (initialDecision == 1) return CandidateFrameDecision.Rejected
+                if (shouldRejectAltResizeEmptyCandidateOnEdt(candidate, allowExpiredAltResizeEmptyToken)) {
+                    beginOrContinueAltResizeEmptyHoldOnEdt(candidate, live)
                     altResizeStaleHold = true
                     return CandidateFrameDecision.Rejected
                 }
+                val keepEmptyHold = shouldKeepAltResizeEmptyHoldAfterContentAcceptOnEdt(candidate)
                 val sequence = candidate.resizeSequence
                 if (sequence > 0L) {
                     lastInstalledFrameResizeSequence = maxOf(lastInstalledFrameResizeSequence, sequence)
                 }
                 installedFrameBinding = bindingIdentity
-                altResizeStaleHold = false
+                if (!keepEmptyHold) endAltResizeEmptyHoldOnEdt()
                 val acknowledgeTarget = if (initialDecision == 2) initialBindTarget else null
                 return CandidateFrameDecision.Accepted(acknowledgeTarget)
             }
-            altResizeStaleHold = false
+            endAltResizeEmptyHoldOnEdt()
             installedFrameBinding = bindingIdentity
             return CandidateFrameDecision.Accepted(null)
         }
 
         private fun shouldRejectStaleCandidateFrameOnEdt(candidate: TerminalRenderCache): Boolean {
             val sequence = candidate.resizeSequence
-            if (sequence <= 0L) return false
+            val holdSequence =
+                if (altResizeEmptyHoldToken != 0L && altResizeEmptyHoldSequence > 0L) {
+                    altResizeEmptyHoldSequence
+                } else {
+                    0L
+                }
+            if (sequence <= 0L) {
+                // Legacy frames keep their existing allowance outside an active resize
+                // hold; during a hold with known sequence they must not end the hold.
+                return holdSequence > 0L
+            }
             if (lastInstalledFrameResizeSequence > 0L && sequence < lastInstalledFrameResizeSequence) return true
+            if (holdSequence > 0L && sequence < holdSequence) return true
             return false
         }
 
@@ -5936,17 +5977,150 @@ public open class SwingTerminal
             return if (candidateColumns == target.columns && candidateRows == target.rows) 2 else 1
         }
 
-        private fun shouldRejectAltResizeEmptyCandidateOnEdt(candidate: TerminalRenderCache): Boolean {
+        private fun shouldRejectAltResizeEmptyCandidateOnEdt(
+            candidate: TerminalRenderCache,
+            allowExpiredToken: Long = 0L,
+        ): Boolean {
             if (candidate.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
-            if (!candidate.resizeCleared) return false
             if (candidate.hasRetainableVisibleContent(hyperlinkPresentationContextFor(candidate))) return false
             val current = renderCache
             if (!current.hasFrame || current.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
             if (!current.hasRetainableVisibleContent(hyperlinkPresentationContextFor(current))) return false
             if (current.bufferPhase == 0L || candidate.bufferPhase == 0L) return false
             if (current.bufferPhase != candidate.bufferPhase) return false
-            if (installedFrameBinding !== bindingIdentity || !bindingIdentity.get()) return false
+            val binding = bindingIdentity
+            if (installedFrameBinding !== binding || !binding.get()) return false
+            val hasTransitionEvidence =
+                candidate.resizeCleared ||
+                    hasNewerResizeSequenceEvidenceOnEdt(candidate, current) ||
+                    hasChangedTerminalGridEvidenceOnEdt(candidate, current)
+            if (!hasTransitionEvidence) return false
+            if (allowExpiredToken != 0L &&
+                altResizeEmptyHoldToken == allowExpiredToken &&
+                altResizeEmptyHoldBinding === binding &&
+                altResizeEmptyHoldPhase == candidate.bufferPhase
+            ) {
+                return false
+            }
             return true
+        }
+
+        /**
+         * An accepted frame only ends an active resize hold when it moves to the
+         * resized grid or a new buffer. Re-reading the same installed old-grid
+         * content (for example while synchronized output still defers the new frame)
+         * must not cancel the hold or its deadline.
+         */
+        private fun shouldKeepAltResizeEmptyHoldAfterContentAcceptOnEdt(candidate: TerminalRenderCache): Boolean {
+            if (altResizeEmptyHoldToken == 0L) return false
+            val binding = bindingIdentity
+            if (altResizeEmptyHoldBinding !== binding || !binding.get()) return false
+            if (candidate.activeBuffer != TerminalRenderBufferKind.ALTERNATE) return false
+            if (candidate.bufferPhase != altResizeEmptyHoldPhase) return false
+            if (!candidate.hasRetainableVisibleContent(hyperlinkPresentationContextFor(candidate))) return false
+            val current = renderCache
+            return !candidate.resizeCleared &&
+                !hasNewerResizeSequenceEvidenceOnEdt(candidate, current) &&
+                !hasChangedTerminalGridEvidenceOnEdt(candidate, current)
+        }
+
+        private fun hasNewerResizeSequenceEvidenceOnEdt(
+            candidate: TerminalRenderCache,
+            current: TerminalRenderCache,
+        ): Boolean {
+            val installedSequence = maxOf(lastInstalledFrameResizeSequence, current.resizeSequence)
+            return candidate.resizeSequence > installedSequence
+        }
+
+        private fun hasChangedTerminalGridEvidenceOnEdt(
+            candidate: TerminalRenderCache,
+            current: TerminalRenderCache,
+        ): Boolean {
+            val candidateColumns = candidate.terminalColumns
+            val candidateRows = candidate.terminalRows
+            val currentColumns = current.terminalColumns
+            val currentRows = current.terminalRows
+            if (candidateColumns <= 0 || candidateRows <= 0 || currentColumns <= 0 || currentRows <= 0) return false
+            return candidateColumns != currentColumns || candidateRows != currentRows
+        }
+
+        private fun beginOrContinueAltResizeEmptyHoldOnEdt(
+            candidate: TerminalRenderCache,
+            live: Boolean,
+        ) {
+            val binding = bindingIdentity
+            val sameHold =
+                altResizeEmptyHoldToken != 0L &&
+                    altResizeEmptyHoldBinding === binding &&
+                    altResizeEmptyHoldPhase == candidate.bufferPhase
+            if (sameHold) {
+                // Keep the original deadline; repeated empty candidates and later resizes
+                // do not extend this hold.
+                altResizeEmptyHoldLive = live
+                if (candidate.resizeSequence > altResizeEmptyHoldSequence) {
+                    altResizeEmptyHoldSequence = candidate.resizeSequence
+                }
+                return
+            }
+            endAltResizeEmptyHoldOnEdt()
+            val token = ++altResizeEmptyHoldGeneration
+            altResizeEmptyHoldToken = token
+            altResizeEmptyHoldBinding = binding
+            altResizeEmptyHoldPhase = candidate.bufferPhase
+            altResizeEmptyHoldSequence = candidate.resizeSequence
+            altResizeEmptyHoldLive = live
+            altResizeEmptyHoldDeadline = viewportResizeClock.nowMillis() + ALT_RESIZE_EMPTY_HOLD_TIMEOUT_MILLIS
+            altResizeEmptyHoldScheduled =
+                viewportResizeScheduler.schedule(ALT_RESIZE_EMPTY_HOLD_TIMEOUT_MILLIS) {
+                    val callback =
+                        Runnable {
+                            onAltResizeEmptyHoldTimeoutOnEdt(token, binding)
+                        }
+                    if (SwingUtilities.isEventDispatchThread()) {
+                        callback.run()
+                    } else {
+                        SwingUtilities.invokeLater(callback)
+                    }
+                }
+        }
+
+        private fun endAltResizeEmptyHoldOnEdt() {
+            altResizeEmptyHoldScheduled?.cancel()
+            altResizeEmptyHoldScheduled = null
+            altResizeEmptyHoldToken = 0L
+            altResizeEmptyHoldBinding = null
+            altResizeEmptyHoldPhase = 0L
+            altResizeEmptyHoldSequence = 0L
+            altResizeEmptyHoldLive = false
+            altResizeEmptyHoldDeadline = 0L
+            altResizeStaleHold = false
+        }
+
+        private fun onAltResizeEmptyHoldTimeoutOnEdt(
+            token: Long,
+            binding: Any,
+        ) {
+            if (altResizeEmptyHoldToken != token || altResizeEmptyHoldBinding !== binding) return
+            if (disposed ||
+                bindingIdentity !== binding ||
+                !binding.get() ||
+                session == null ||
+                session?.state?.value is TerminalSessionState.Closed
+            ) {
+                endAltResizeEmptyHoldOnEdt()
+                return
+            }
+            val bound = session ?: run {
+                endAltResizeEmptyHoldOnEdt()
+                return
+            }
+            val live = altResizeEmptyHoldLive
+            altResizeEmptyHoldScheduled = null
+            try {
+                refreshRenderCacheFromSession(bound, live = live, allowExpiredAltResizeEmptyToken = token)
+            } finally {
+                if (altResizeEmptyHoldToken == token) endAltResizeEmptyHoldOnEdt()
+            }
         }
 
         private fun handlePublishedFrameOnEdt() =
@@ -5973,6 +6147,7 @@ public open class SwingTerminal
         private fun refreshRenderCacheFromSession(
             session: TerminalSession,
             live: Boolean = false,
+            allowExpiredAltResizeEmptyToken: Long = 0L,
         ) {
             var acknowledgeInitialTarget: ViewportResizeTarget? = null
             synchronized(resizePublicationLock) {
@@ -6015,7 +6190,7 @@ public open class SwingTerminal
                         viewportController.anchorAfterResize(offset, renderCache.historySize, renderCache.discardedCount)
                         renderCache.updateFrom(viewport, offset, requestedRenderRows(), finalGlyphs)
                     }
-                    altResizeStaleHold = false
+                    endAltResizeEmptyHoldOnEdt()
                     installedFrameBinding = bindingIdentity
                 } else if (live) {
                     liveCandidateRenderCache.updateFrom(
@@ -6025,7 +6200,13 @@ public open class SwingTerminal
                         renderCache.registeredGlyphs,
                     )
                     if (!liveCandidateRenderCache.hasFrame) return
-                    val decision = evaluateCandidateFrameOnEdt(liveCandidateRenderCache, closed = false)
+                    val decision =
+                        evaluateCandidateFrameOnEdt(
+                            liveCandidateRenderCache,
+                            closed = false,
+                            live = true,
+                            allowExpiredAltResizeEmptyToken = allowExpiredAltResizeEmptyToken,
+                        )
                     if (decision !is CandidateFrameDecision.Accepted) return
                     renderCache.updateFrom(liveCandidateRenderCache)
                     acknowledgeInitialTarget = decision.acknowledgeInitialTarget
@@ -6034,7 +6215,13 @@ public open class SwingTerminal
                     var publishedAckTarget: ViewportResizeTarget? = null
                     session.readPublishedFrame { published ->
                         if (!published.hasFrame) return@readPublishedFrame
-                        val decision = evaluateCandidateFrameOnEdt(published, closed = false)
+                        val decision =
+                            evaluateCandidateFrameOnEdt(
+                                published,
+                                closed = false,
+                                live = false,
+                                allowExpiredAltResizeEmptyToken = allowExpiredAltResizeEmptyToken,
+                            )
                         if (decision !is CandidateFrameDecision.Accepted) return@readPublishedFrame
                         publishedAckTarget = decision.acknowledgeInitialTarget
                         renderCache.updateFrom(published)
@@ -6306,6 +6493,7 @@ public open class SwingTerminal
             private const val NO_PROMPT_MARKER_ROW = -1
             private const val NO_RESIZE_DIMENSION = -1
             private const val MIN_TIMER_DELAY_MILLIS = 1
+            private const val ALT_RESIZE_EMPTY_HOLD_TIMEOUT_MILLIS = 300L
 
             // One row covers a fractional component height and one covers the
             // translated leading/trailing edge during smooth row animation.
